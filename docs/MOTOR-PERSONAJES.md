@@ -39,3 +39,17 @@
 8. Faltan `pruebas/atributos.js` y `pruebas/mando.js`; `pruebas/chrome-jugadores.js` está desactualizada.
 9. `respaldos-memoria` tiene 2 fallos que ya existían en 0afbd99. `respaldos` solo pasa si los archivos nuevos están agregados a git (copia solo lo que git sigue).
 10. Pruebas visuales en Chrome real; el juicio estético es de Marcos.
+
+## Capas modulares (rama `capas-modulares`, sin publicar)
+
+El personaje de capas reemplaza al muñeco de volúmenes en tiempo real. Se apaga con `?sincapas` (vuelve el muñeco viejo) y `?sincache` desactiva la memoria en disco.
+
+- **Una pose, dos lectores.** `cuerpo.js posar(m)` saca el esqueleto del tiempo y de la acción (la misma que usaba el muñeco). `capas.js poseLab` la traduce al esqueleto de las capas. Movimiento, cámara, mundo, servidor y control no cambiaron.
+- **Una pieza = un recurso.** `capas-cuerpo.js` define cada pieza (malla, material, color, simulación propia, etiquetas). El cuerpo es sólo piel. Una pieza nueva es un `Item(...)` más; no toca las demás.
+- **Horneado.** `capas-hornear.js` + `capas-geo.js` dibujan cada pieza en su propia capa (z-buffer, sombreado por material, oclusión entre capas, glifos por estructura local) y la guardan como celdas. Corre en un worker (`capas-trabajo.js`, sólo con http/https) o, con el archivo abierto en local, en el propio juego pieza por pieza.
+- **Caché por pieza.** La clave de una pieza incluye las de abajo (la oscurecen), no las de arriba. Cambiar una prenda hornea esa y lo que lleva encima; quitarla vuelve del caché. La oclusión usa un resumen de profundidad a bloques de 7 px, que es lo que permite no redibujar las de abajo.
+- **16 vistas** (ángulo del control redondeado a 22,5°). Reposo 8 cuadros, caminar 8, correr 8, ataque 10 por tipo de arma.
+- **Pantalla de carga** sólo hasta tener las 16 vistas de reposo. Lo demás se hornea de fondo; mientras falta un cuadro se mantiene el más cercano del mismo personaje (nunca el muñeco viejo).
+- **Pendiente** (marcado en pantalla bajo el personaje): golpeado, caer, tendido, muerto, levantarse, agacharse, recoger, sentarse; amuleto y capucha no tienen pieza.
+- **Si se cambia geometría, material o glifos**, subir `FORMATO` en `capas.js`, o la memoria en disco enseñaría lo viejo.
+- Pruebas: `node pruebas/capas.js` y, con Chrome, `NODE_PATH=… node pruebas/chrome-capas.js [archivo|http]` (`PLAN=1` espera el horneado completo y saca secuencias).

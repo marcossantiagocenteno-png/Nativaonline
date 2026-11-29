@@ -27,7 +27,9 @@ window.NV_MODULOS=[
   'juego/aparejo',           // aparejo de celdas: gira, dobla y recolorea el arte del artista sin cambiarle el estilo
   'juego/acciones',          // acciones del personaje de glifos: golpear, recoger, caer, sentarse… sobre los cuadros de la arquera
   'juego/arquero',           // el pack de glifos del arquero, dibujado tal cual (aspecto por defecto del jugador)
+  'juego/capas-geo','juego/capas-cuerpo','juego/capas-hornear',   // las capas modulares: geometría y sombreado, esqueleto y piezas, horneado (también corren en un worker)
   'juego/cuerpo',            // el cuerpo de los personajes: muñeco, ropa por ranuras, ocho direcciones (sólo se usa con ?muneco mientras se aprueba)
+  'juego/capas',             // el personaje de capas dentro del juego: pose del motor → celdas horneadas, 16 vistas, caché por pieza
   'juego/equipo',            // equipo: ranuras, puntos de anclaje, prendas y armas que se arman sobre el cuerpo
   'juego/detalle',           // la vista de detalle del personaje (tecla V): el cuerpo ampliado, con su estilo de trazo
   'juego/pasto',
@@ -70,7 +72,7 @@ window.NV_MODULOS_SERVIDOR=[
   'juego/cuevas','juego/umbrales','juego/aguas','juego/puente-motores','juego/topes','juego/bocacueva','juego/atributos','juego/combate'
 ];
 window.NV_MODULOS_SOLO_CLIENTE=[
-  'motor/fluidez','motor/pincel','motor/lienzo','arte/myrella','arte/arquero','motor/sprites','juego/interfaz','juego/personajes','juego/control','juego/aparejo','juego/acciones','juego/arquero','juego/cuerpo','juego/equipo','juego/detalle','juego/pasto',
+  'motor/fluidez','motor/pincel','motor/lienzo','arte/myrella','arte/arquero','motor/sprites','juego/interfaz','juego/personajes','juego/control','juego/aparejo','juego/acciones','juego/arquero','juego/capas-geo','juego/capas-cuerpo','juego/capas-hornear','juego/cuerpo','juego/capas','juego/equipo','juego/detalle','juego/pasto',
   'juego/subescenas','juego/dibujar','juego/particulas','juego/editor','juego/editor-caminos','juego/editor-fluidez','juego/editor-aguas',
   'juego/editor-terreno','juego/creador','juego/destino','juego/portada','juego/oficial','juego/jugadores','juego/mando','juego/jugar'
 ];

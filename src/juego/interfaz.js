@@ -28,6 +28,8 @@ NVi.MARCADO = `<div id="stage">
     <div id="sello"></div>
   </div>
 
+  <div id="cargaCapas"><div id="cargaTx">Preparando al personaje</div><div id="cargaBarra"><i id="cargaRelleno"></i></div></div>
+
   <div id="expandir">
     <div id="expTxt"></div>
     <div class="fila"><button id="expSi">Sí</button><button id="expNo">No</button></div>

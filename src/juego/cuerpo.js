@@ -158,26 +158,11 @@ function S(x0,y0,z0,x1,y1,z1,r,col,sesgo,ext,o){
 const rotX=(x,z,psi)=>x*Math.cos(psi)+z*Math.sin(psi);
 const rotZ=(x,z,psi)=>-x*Math.sin(psi)+z*Math.cos(psi);
 
-/* Arma los volúmenes del cuerpo c en la pose pedida.
-   m: {t (s), mov (0 reposo … 1 andando), ciclo (zancadas enteras), sem (fase propia)} */
-const ESCLERA=[206,196,182], BLANCO=[220,216,206], RIBETE=[186,148,96], SANDALIA=[92,62,40], SANDALIA2=[128,92,58], LABIO=[150,84,70], CEJA_K=0.9;
-function armar(c,m){
-  NL=0;
-  const A=EDADES[c.edad], cm=COMPLEXIONES[c.complexion], mujer=c.sexo==='mujer';
-  const sh=A.hombro*(mujer?0.95:1.07)*cm, hp=A.cadera*(mujer?1.05:0.96)*cm, gr=cm;      // medios anchos
-  const pierna=1-A.cab-A.cuello-A.tronco, yAnk=0.035;
-  const yHip0=pierna, yHom0=pierna+A.tronco, yCue0=yHom0+A.cuello*0.5, yCab0=yHom0+A.cuello+A.cab/2;
-  const L1=(yHip0-yAnk)/2, L2=L1, brazoA=A.tronco*0.56, brazoB=A.tronco*0.52;
-  const pielC=mezcla(PIEL_A,PIEL_B,c.tono), peloC=mezcla(PELO_A,PELO_B,c.pelo);
-  const pielClara=mezcla(pielC,[255,205,170],0.14), pielRoja=mezcla(pielC,[170,70,52],0.30);
-  const pBase=prenda(c.puesto.base), pTorso=c.puesto.torso?prenda(c.puesto.torso):null, pCasco=c.puesto.casco?prenda(c.puesto.casco):null;
-  const tunC=pTorso&&pTorso.color?pTorso.color:(pBase?pBase.color:TUNICA);
+/* La pose del esqueleto en un instante: sale sólo del tiempo y de la acción, sin tocar ningún dibujo.
+   La usan armar() (el cuerpo dibujado a volúmenes) y las capas modulares (src/juego/capas.js). */
+function posar(m){
   const t=m.t, mov=m.mov, sem=m.sem, th=m.ciclo*Math.PI*2, corre=m.corre||0;
   const quieto=1-mov;
-  const rayasPelo={ray:520/K,amp:0.13,spec:0.32,dureza:16};
-  const pliegues={ray:115/K,amp:0.10}, pliegues2={ray:150/K,amp:0.08,fase:1.3};
-  const pielSpec={spec:0.05,dureza:12};
-
   /* ── reposo con vida: respira, cambia el peso, mira a un lado, se mece ── */
   const resp=Math.sin(t*1.7+sem);
   const peso=0.6*Math.sin(t*0.45+sem*1.3)+0.4*Math.sin(t*0.17+sem*2.1);
@@ -255,6 +240,29 @@ function armar(c,m){
       brazos(0.9,0.9,0.12,0.12,0.5,0.5,d);
     }
   }
+  return {t,mov,sem,th,corre,quieto,resp,peso,mira,meceX,meceZ,sn,cs,pierI,pierD,rodI,rodD,brazI,brazD,abre,codo,giroT,giroC,inclina,desplaza,lag,sacude,abreI,abreD,codoI,codoD};
+}
+
+/* Arma los volúmenes del cuerpo c en la pose pedida.
+   m: {t (s), mov (0 reposo … 1 andando), ciclo (zancadas enteras), sem (fase propia)} */
+const ESCLERA=[206,196,182], BLANCO=[220,216,206], RIBETE=[186,148,96], SANDALIA=[92,62,40], SANDALIA2=[128,92,58], LABIO=[150,84,70], CEJA_K=0.9;
+function armar(c,m){
+  NL=0;
+  const A=EDADES[c.edad], cm=COMPLEXIONES[c.complexion], mujer=c.sexo==='mujer';
+  const sh=A.hombro*(mujer?0.95:1.07)*cm, hp=A.cadera*(mujer?1.05:0.96)*cm, gr=cm;      // medios anchos
+  const pierna=1-A.cab-A.cuello-A.tronco, yAnk=0.035;
+  const yHip0=pierna, yHom0=pierna+A.tronco, yCue0=yHom0+A.cuello*0.5, yCab0=yHom0+A.cuello+A.cab/2;
+  const L1=(yHip0-yAnk)/2, L2=L1, brazoA=A.tronco*0.56, brazoB=A.tronco*0.52;
+  const pielC=mezcla(PIEL_A,PIEL_B,c.tono), peloC=mezcla(PELO_A,PELO_B,c.pelo);
+  const pielClara=mezcla(pielC,[255,205,170],0.14), pielRoja=mezcla(pielC,[170,70,52],0.30);
+  const pBase=prenda(c.puesto.base), pTorso=c.puesto.torso?prenda(c.puesto.torso):null, pCasco=c.puesto.casco?prenda(c.puesto.casco):null;
+  const tunC=pTorso&&pTorso.color?pTorso.color:(pBase?pBase.color:TUNICA);
+  const P0=posar(m);
+  let {t,mov,sem,th,corre,quieto,resp,peso,mira,meceX,meceZ,sn,cs,pierI,pierD,rodI,rodD,brazI,brazD,abre,codo,giroT,giroC,inclina,desplaza,lag,sacude,abreI,abreD,codoI,codoD}=P0;
+  const rayasPelo={ray:520/K,amp:0.13,spec:0.32,dureza:16};
+  const pliegues={ray:115/K,amp:0.10}, pliegues2={ray:150/K,amp:0.08,fase:1.3};
+  const pielSpec={spec:0.05,dureza:12};
+
 
   /* ── los pies tocan el suelo: el cuerpo baja lo que haga falta ── */
   const ankY=(a,k)=>yHip0-L1*Math.cos(a)-L2*Math.cos(a-k);
@@ -683,7 +691,7 @@ let activo=false;
    sigue apagado, así la huella dorada no se mueve. */
 try{ activo=!/[?&]sinmuneco(=|&|$)/.test(location.search||''); }catch(err){ /* sin navegador (pruebas en Node) */ }
 
-NV.cuerpo={
+NV.cuerpo={posar,
   nuevo:nuevo, deNombre:deNombre, celdas:celdas, EDADES:EDADES, COMPLEXIONES:COMPLEXIONES,
   PEINADOS:PEINADOS, SEXOS:SEXOS, PRENDAS:PRENDAS, ANGULOS:ANGULOS, DIRECCIONES:DIRECCIONES,
   escala:()=>escala, ponerEscala:v=>{ escala=Math.min(4,Math.max(1,+v||1)); },

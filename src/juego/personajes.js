@@ -106,6 +106,7 @@ NV.dibujarPersonaje=function(p,haze,t,ctx){
   let puesta=false;
   /* un personaje con CUERPO (src/juego/cuerpo.js) se arma y se mueve por código */
   if(NV.arquero && NV.arquero.usa(p) && NV.dibujarPack) puesta=NV.dibujarPack(p,andando,P,bc,br,luz);
+  else if(NV.capas && NV.capas.activo() && NV.cuerpo && NV.cuerpo.de(p) && NV.dibujarCapas) puesta=NV.dibujarCapas(p,andando,P,bc,br,luz);   // capas modulares: sin ?sincapas
   else if(NV.cuerpo && NV.cuerpo.de(p) && NV.dibujarCuerpo) puesta=NV.dibujarCuerpo(p,andando,P,bc,br,luz);
   else if(p.arte && NV.dibujarArte){
     const filas=Math.max(3,Math.round(p.alto*HPM));
