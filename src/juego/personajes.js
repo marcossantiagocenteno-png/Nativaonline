@@ -104,7 +104,9 @@ NV.dibujarPersonaje=function(p,haze,t,ctx){
 
   const luz=NV.luzPersonaje(p,P.x,P.y,t);
   let puesta=false;
-  if(p.arte && NV.dibujarArte){
+  /* un personaje con CUERPO (src/juego/cuerpo.js) se arma y se mueve por código */
+  if(NV.cuerpo && NV.cuerpo.de(p) && NV.dibujarCuerpo) puesta=NV.dibujarCuerpo(p,andando,P,bc,br,luz);
+  else if(p.arte && NV.dibujarArte){
     const filas=Math.max(3,Math.round(p.alto*HPM));
     const nf=NV.cuadrosUtiles(p.arte,filas,!andando);
     const salto=8/nf;

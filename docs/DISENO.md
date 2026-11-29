@@ -2066,3 +2066,41 @@ Estudio previo (en la conversación, sin código): comparación de alojamientos 
 - **Verificación posterior** (`verificar-despliegue.js`): `/salud`, certificado y redirección, orígenes, WebSocket, y que el puerto del juego no se alcanza desde fuera.
 - **Pruebas locales:** `pruebas/despliegue.js` (guion en simulación, verificación contra un servidor de producción local y uno mal configurado, cuatro proxys simulados, `publicar.sh` contra un remoto local) y `pruebas/host.js`. **No probado en una máquina real:** `apt`, `useradd`, `systemctl`, `caddy validate`, `npm ci` y clonación desde GitHub; el comportamiento real de Caddy con `X-Forwarded-For`; certificados de Let's Encrypt para `duckdns.org`; el cortafuegos de Oracle.
 - **Siguen abiertas:** tipo de VM de Oracle (la AMD Micro de 1 GB es justa para juego + Caddy + auditoría del respaldo), región, cómo publicar el cliente (recomendado: rama `publicado`) y dónde correr la vigilancia (recomendado: repositorio aparte), y pasar o no a Pay As You Go. Ver `docs/DESPLIEGUE.md`.
+
+## El cuerpo de los personajes (29/11, fase 1, rama `personajes-motor`)
+
+Decisiones tomadas con Marcos antes de escribir código (documento "Motor de personajes — decisiones de diseño").
+
+**Qué es.** Un personaje con *cuerpo* no es un dibujo: es un muñeco que el motor arma y mueve por código
+(`src/juego/cuerpo.js`, `NV.cuerpo`). La imagen de referencia es sólo guía de estilo y proporción. Hace falta que el
+mismo modelo sirva para ocho direcciones y cualquier zoom, y que la ropa y el equipo se pongan *encima* del cuerpo base,
+como en cualquier RPG.
+
+**Cómo se dibuja.** Volúmenes simples (elipsoides) colgados de un esqueleto de articulaciones, vistos desde un poco arriba.
+Cada cuadro se rasteriza a la grilla con tres muestras por celda y pasa por la misma conversión que `sprites.js`: el glifo
+lo elige el brillo, el color va con su cobertura, cada celda lleva fondo y contorno. Todo en metros; la altura del cuerpo es
+la de la persona y el motor la traduce a filas con `NV.HPM()`. Sin dependencias, script clásico, nada se muestra como número.
+
+**Quiénes hay.** Hombres y mujeres, niños y adultos; el personaje del jugador es adolescente. Se elige pelo, peinado (corto,
+largo, coleta, trenza), tono de piel, altura y tipo de cuerpo (delgada, media, fuerte), siempre dentro de lo propio de la
+gente del bosque: pelo liso entre negro y castaño muy oscuro, ojos rasgados, piel cobriza. Alturas (propuesta, ajustable):
+niños 0,8–1,1 m; adolescentes 1,1–1,5 m; adultos 1,2–1,6 m.
+
+**Ropa y equipo.** Ropa base: túnica blanca, sin cuerpo desnudo a la vista. El equipo entra por ranuras (cabeza, torso,
+piernas, pies, manos, espalda o capa, carcaj, arma principal, escudo); hoy sólo existe la del torso con la túnica
+(`NV.cuerpo.PRENDAS`). Las prendas no muestran desgaste visible. Cómo se *siente* la durabilidad (regla de la sección 2)
+y los materiales se resuelven con el motor de ítems, no acá.
+
+**Movimiento.** Ocho direcciones. Giro suave (darse vuelta lleva una fracción de segundo, sin saltos), mezcla continua entre
+reposo y andar, y un reposo con vida —respira, cambia el peso, mira a un lado, el pelo y la tela se mecen—, distinto del
+reposo estático de los sprites. Acciones previstas, todas menos saltar: caminar, correr, golpear, escudarse, tensar y
+disparar el arco, recibir un golpe, recoger, sentarse, y morir (la muerte es permanente). La Guardiana y la Centinela tendrán
+cada una su andar, no sólo otra velocidad.
+
+**Fases.** 1) cuerpo, túnica, ocho direcciones y reposo con vida (hecha; el andar es provisional). 2) esqueleto afinado,
+caminar y correr. 3) acciones. 4) edades, peinados y equipo por capas completos. Después, conectar con el inventario del
+servidor para que los demás jugadores vean el equipo, y elegir/guardar el aspecto al crear el personaje.
+
+**Cómo se ve hoy.** Con `?muneco` en la dirección, los personajes sin arte (el jugador y los demás conectados) reciben un
+cuerpo repartido según su nombre; sin eso el juego sale exactamente como antes (la huella dorada no se movió). El laboratorio
+es `preview/cuerpo.html`. Prueba: `node pruebas/cuerpo.js`.
