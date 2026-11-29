@@ -170,5 +170,59 @@ probar('el servidor sólo entiende cuatro: se da la más cercana', C.cuatroDe(C.
   C.ir(c,20,28,w.t); correr(w,c,6000);
   probar('con equipo que sube el movimiento, los pasos duran menos', w.pasos.some(p=>p.dur<k50.pasoCaminarMs));
 }
+/* ── movimiento LIBRE: metros con decimales, aceleración real, ruta enderezada ── */
+function mundoLibre(x0,y0,attr){
+  const w={x:x0,y:y0,t:0,muestras:[],pedidos:[],blancos:new Map(),dentroSolido:0};
+  const val=(x,y)=>!solido(Math.round(x),Math.round(y));
+  w.io={ pos:()=>({x:w.x,y:w.y}),
+    mover:(dx,dy)=>{ let nx=w.x+dx, ny=w.y+dy; if(!val(nx,ny)){ if(dx&&val(nx,w.y)) ny=w.y; else if(dy&&val(w.x,ny)) nx=w.x; else return null; } w.x=nx; w.y=ny; return {x:nx,y:ny}; },
+    linea:(a,b,c2,d)=>{ const n=Math.max(1,Math.ceil(Math.hypot(c2-a,d-b)/0.25)); for(let i=1;i<=n;i++) if(!val(a+(c2-a)*i/n,b+(d-b)*i/n)) return false; return true; },
+    camino, objetivo:o=>w.blancos.get(o)||null, atacar:()=>{}, empezarAtaque:(o)=>w.pedidos.push(o), recoger:()=>{} };
+  w.c=C.nuevo({io:w.io,atributos:attr||{}});
+  return w;
+}
+function andar(w,ms,paso){ paso=paso||16; let vmaxVisto=0, prev={x:w.x,y:w.y}; for(let i=0;i<ms;i+=paso){ w.t+=paso; C.tick(w.c,w.t);
+  const d=Math.hypot(w.x-prev.x,w.y-prev.y)/(paso/1000); vmaxVisto=Math.max(vmaxVisto,d); w.muestras.push({x:w.x,y:w.y,v:d,t:w.t}); if(solido(Math.round(w.x),Math.round(w.y))) w.dentroSolido++; prev={x:w.x,y:w.y}; } return vmaxVisto; }
+{ const w=mundoLibre(20,20); const kk=w.c.calc; C.ir(w.c,30,20,w.t); const pico=andar(w,300);
+  probar('marcha libre: arranca de quieto y acelera (a los 300 ms todavía no llegó a la marcha)', pico<kk.vCaminar*0.85&&pico>0);
+  const pico2=andar(w,6000);
+  probar('llega al destino con decimales y se detiene en reposo', Math.abs(w.x-30)<0.06&&Math.abs(w.y-20)<0.06&&w.c.estado==='reposo');
+  probar('la velocidad nunca pasa la de la marcha (vCaminar)', Math.max(pico,pico2)<=kk.vCaminar*1.02);
+  probar('la posición no cae en casillas enteras al andar (hay decimales)', w.muestras.some(m=>Math.abs(m.x-Math.round(m.x))>0.1));
+  const fin=w.muestras.filter(m=>Math.abs(m.x-30)<1.2&&m.t>w.muestras[0].t+400);
+  probar('frena antes de llegar (la velocidad baja cerca del final)', fin.length>2&&fin[fin.length-1].v<kk.vCaminar*0.6);
+}
+{ const w=mundoLibre(20,20); const kk=w.c.calc; C.ir(w.c,45,20,w.t); const pico=andar(w,8000);
+  probar('un destino lejano se corre: se pasa de la marcha de caminar pero no de la de correr', pico>kk.vCaminar*1.15&&pico<=kk.vCorrer*1.02);
+  probar('y se llega', Math.abs(w.x-45)<0.06);
+}
+{ const w=mundoLibre(20,20); C.ir(w.c,35,35,w.t); let largo=0, prev={x:w.x,y:w.y}; for(let i=0;i<9000;i+=16){ w.t+=16; C.tick(w.c,w.t); largo+=Math.hypot(w.x-prev.x,w.y-prev.y); prev={x:w.x,y:w.y}; }
+  const eucl=Math.hypot(15,15);
+  probar('una diagonal se anda en línea recta (no en escalera): '+largo.toFixed(1)+' m contra '+eucl.toFixed(1)+' euclídeos y 30 por casillas', largo<eucl*1.08&&Math.abs(w.x-35)<0.06);
+}
+{ const w=mundoLibre(6,8); C.ir(w.c,16,8,w.t); andar(w,12000);
+  probar('con un muro de por medio rodea sin entrar nunca en lo sólido', w.dentroSolido===0&&Math.abs(w.x-16)<0.06&&Math.abs(w.y-8)<0.06);
+}
+{ const a=mundoLibre(20,20,{movimiento:100}), b=mundoLibre(20,20,{movimiento:1}); C.ir(a.c,30,20,0); C.ir(b.c,30,20,0); andar(a,2500); andar(b,2500);
+  probar('más movimiento = recorre más en el mismo tiempo', a.x>b.x+1);
+}
+{ const w=mundoLibre(20,20); C.ir(w.c,40,20,w.t); andar(w,600); const x1=w.x; C.parar(w.c,w.t); andar(w,100);
+  probar('parar detiene la marcha libre y queda en reposo', w.c.estado==='reposo'&&Math.abs(w.x-x1)<0.5);
+}
+{ const w=mundoLibre(20,20), e={}; w.blancos.set(e,{x:28,y:20,vivo:true}); C.atacar(w.c,e,w.t); andar(w,6000);
+  probar('persiguiendo se detiene dentro del alcance (sin pisar al blanco) y pide el golpe', w.x>25&&w.x<=28-0.9&&w.pedidos.length>=1);
+  probar('el golpe se pide una vez por ciclo, no en cada cuadro', w.pedidos.length>=1&&w.pedidos.length<=Math.ceil(6000/ (w.c.calc.ataqueMs*1.0))+1);
+}
+/* ── personajes ajenos (los manda el servidor) ── */
+{ const w=mundoLibre(20,20), c=w.c; C.externo(c,{ang:Math.PI/2,mov:true,corre:false,salto:true}); C.tick(c,100);
+  probar('externo: anda mirando adonde dice el servidor', c.estado==='caminar'&&Math.abs(c.ang-Math.PI/2)<0.01);
+  C.externo(c,{ang:Math.PI,mov:true,corre:true}); C.tick(c,150); const a1=c.ang; for(let t=200;t<2000;t+=50) C.tick(c,t);
+  probar('externo: gira suave hacia el ángulo nuevo y pasa a correr', a1<Math.PI-0.01&&Math.abs(Math.sin(c.ang))<0.01&&Math.cos(c.ang)<0&&c.estado==='correr');
+  C.externo(c,{mov:false}); C.tick(c,2100); probar('externo: se queda quieto cuando el servidor dice que no anda', c.estado==='reposo');
+  C.forzarAtaque(c,2200,{ang:Math.PI/2,arma:'espada',ciclo:1000}); C.tick(c,2300);
+  probar('un golpe avisado por el servidor se representa con su arma y su duración', c.estado==='atacar'&&c.arma==='espada'&&c.durMs===1000);
+  C.tick(c,3300); C.tick(c,3350); probar('y al terminar vuelve a reposo', c.estado==='reposo');
+  C.recibirGolpe(c,3400,0,10); probar('un golpe recibido (aviso del servidor) lo deja golpeado', c.estado==='golpeado');
+}
 console.log(ok.length+' bien, '+mal.length+' mal'); mal.forEach(x=>console.log('  MAL: '+x));
 process.exit(mal.length?1:0);

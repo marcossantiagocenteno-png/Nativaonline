@@ -124,10 +124,7 @@ function atributos(p){
   return NV.atributos?NV.atributos.sumar(base,mods):base;
 }
 /* el arma principal (la de la ranura mano_d, o las manos) */
-function armaDe(p){
-  const id=p.cuerpo&&p.cuerpo.puesto&&p.cuerpo.puesto.mano_d, d=id&&CAT[id];
-  return (d&&d.arma)||'manos';
-}
+function armaDe(p){ return NV.combate.armaDe(p.cuerpo&&p.cuerpo.puesto); }
 /* el arma cambia, o los atributos: se avisa al control del personaje para que recalcule */
 function alCambiar(p){
   if(p.control){ p.control.arma=armaDe(p); if(NV.control&&NV.atributos) NV.control.recalcular(p.control,p.atributos,puestos(p).map(d=>d.atributos)); }

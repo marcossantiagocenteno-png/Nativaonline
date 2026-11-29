@@ -648,7 +648,7 @@ NV.dibujarCuerpo=function(p,andando,P,bc,br,luz){ /* andando se puede reemplazar
   }
   e.mov+=((andando?1:0)-e.mov)*(1-Math.exp(-dt*10));
   e.corre=(e.corre||0)+(corre-(e.corre||0))*(1-Math.exp(-dt*8));
-  const rec=(p.andado||0)-1+(P?P.tp:0);
+  const rec=(p.andado||0)-(P?(P.L||1):1)+(P?P.tp*(P.L||1):0);          // metros caminados (el tramo actual cuenta según lo que mida)
   const ciclo=rec/((p.zancada||5.1)*(1+0.35*e.corre));
   const CPM=NV.CPM(), HPM=NV.HPM();
   const ES=escala;     // el cuerpo se dibuja ES veces más grande que el mundo: con 11 filas no cabe el detalle

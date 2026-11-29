@@ -17,6 +17,8 @@
      NATIVA_ORIGENES      los orígenes de página que pueden conectarse, separados por coma (p. ej. https://marcossantiagocenteno-png.github.io: esquema y
                           dominio, sin ruta). Vacío = cualquiera: SÓLO para desarrollo. Con NODE_ENV=production el servidor se niega a arrancar sin esto.
      NODE_ENV=production  modo publicado: exige NATIVA_ORIGENES y NATIVA_ADMIN_TOKEN, y no acepta conexiones web sin origen.
+     NATIVA_ENEMIGOS      cuántos bandidos viven cerca del punto de partida (por defecto 2; 0 = ninguno). Pelean con las mismas reglas que un jugador.
+     NATIVA_PVP           1 = los jugadores pueden atacarse entre sí (por defecto apagado).
      NATIVA_ARCHIVO_PARADA ruta de un archivo: si aparece, el servidor se apaga limpio (para Windows, que no envía SIGTERM). Opcional.
    Se apaga limpio con Ctrl+C o SIGTERM. */
 'use strict';
@@ -41,7 +43,9 @@ const lista=v=>(v||'').split(',').map(s=>s.trim()).filter(Boolean);
   if(!origenes.length) console.log('AVISO: no hay NATIVA_ORIGENES; se aceptan conexiones desde cualquier página (déjalo así sólo en desarrollo).');
   const cerrado=host==='localhost'||host==='::1'||/^127\./.test(host);
   if(conProxy&&!cerrado) console.log('AVISO: NATIVA_CONFIAR_PROXY=1 sin NATIVA_HOST=127.0.0.1: el servidor escucha en '+(host||'todas las interfaces')+'; sólo es correcto si un cortafuegos impide llegar a él sin pasar por el proxy (condición 3 de docs/DISENO.md).');
-  const s=await iniciarServidor({host:host||undefined,puerto:+process.env.PORT||8787,dir:process.env.NATIVA_DATOS,adminTokens,claveSesion:claveSesion||undefined,confiarProxy:process.env.NATIVA_CONFIAR_PROXY==='1',origenes:origenes.length?origenes:null,permitirSinOrigen:!produccion,log:t=>console.log(new Date().toISOString().slice(11,19)+' '+t)});
+  const nEnem=process.env.NATIVA_ENEMIGOS===undefined?2:Math.max(0,Math.min(20,parseInt(process.env.NATIVA_ENEMIGOS,10)||0));
+  const enemigos=[]; for(let i=0;i<nEnem;i++) enemigos.push({rel:true,x:7+4*i,y:5-3*(i%2),nombre:'Bandido'});
+  const s=await iniciarServidor({enemigos,pvp:process.env.NATIVA_PVP==='1',host:host||undefined,puerto:+process.env.PORT||8787,dir:process.env.NATIVA_DATOS,adminTokens,claveSesion:claveSesion||undefined,confiarProxy:process.env.NATIVA_CONFIAR_PROXY==='1',origenes:origenes.length?origenes:null,permitirSinOrigen:!produccion,log:t=>console.log(new Date().toISOString().slice(11,19)+' '+t)});
   console.log('escuchando en '+(host||'0.0.0.0')+':'+s.puerto+(conProxy?' · confía en el proxy':''));
   const apagar=async()=>{ console.log('apagando…'); try{ await s.cerrar(); }catch(e){ console.log('error al cerrar: '+e.message); } process.exit(0); };
   process.on('SIGINT',apagar); process.on('SIGTERM',apagar);

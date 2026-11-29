@@ -19,15 +19,23 @@
 `index.html?solitario&campo` — tres personajes (Aldric, Mira, Bandido) además de la jugadora. Clic en terreno, clic en un enemigo, `V` abre el editor (cuerpo, equipo, animaciones, ocho direcciones). Las flechas y las teclas F/G/H… solo existen con `?teclado` / `?pruebas`. La arquera de Marcos sigue con `?arquera` (4 direcciones).
 
 ## Autoridad del servidor
-- Posiciones y ritmo: del servidor (sin cambios, salvo el coste de un paso de carrera).
-- Combate: el cliente solo **pide** el ataque. En `?campo` (solitario) se resuelve localmente como PRUEBA y está apagado en `?oficial`. El servidor aún no tiene enemigos ni mensaje de ataque: está por hacer.
-- El retroceso por golpe es solo visual (un desplazamiento en pantalla); la casilla verdadera no cambia.
+- **Movimiento libre.** El cliente manda `{t:'mover',l:1,x,y,ang,corre}` cada 50 ms con decimales. El servidor (`presencia.moverLibre`) valida velocidad (cubeta por metro, ráfaga 3 m, margen 1,2×, velocidad derivada de atributos y equipo), choca por tramos cada 0,25 m (máx. 6 m) y, si rechaza, corrige y sube la época. Un rechazo nunca rellena la ráfaga. Estando muerto, golpeado o atacando, los mensajes quietos se ignoran.
+- **Orientación.** `ang` (0 sur, π/2 este, π norte) viaja por la red; los demás jugadores y enemigos se ven en las ocho direcciones con control "externo" dirigido por el servidor.
+- **Combate oficial** (`servidor/combate.js`, reglas compartidas en `src/juego/combate.js`). El cliente solo pide `{t:'atq',obj}`. El servidor elige objetivo, comprueba alcance, ciclo, impacto, daño, muerte y recuperación, y difunde `atq / atq-no / golpe / muerte / renace`. Enemigos con IA propia. Reaparición: jugadores 6 s, enemigos 15 s.
+- **Atributos y equipo.** Guardados en `servidor/personajes.js` (con suma de control, incluidos en los respaldos). El equipo solo sale del inventario del servidor; `dar` es un atajo de administración para pruebas. Los atributos modifican velocidad, alcance y daño por las mismas fórmulas de `atributos.js`.
+- El retroceso por golpe es visual; la posición verdadera la decide el servidor.
+
+## Pruebas
+`pruebas/presencia-libre.js`, `combate.js`, `combate-servidor.js`, `red-combate.js` (dos clientes WebSocket) y `chrome-combate.js` (dos Chrome reales y servidor: movimiento, giros, combate, muerte, reaparición, equipo, reinicio con persistencia).
 
 ## Lo que NO está terminado (sin disimular)
-1. Movimiento libre diagonal: sigue siendo una grilla de 1 m con 4 direcciones por el protocolo del servidor. El cuerpo SÍ se orienta en 8 direcciones y gira de forma continua, pero la trayectoria es de escalera. Libre exigiría cambiar el protocolo (posiciones decimales y velocidad validada).
-2. Los otros jugadores (modo oficial) no usan el control: giran en 4 direcciones. Hay que mandar el ángulo por la red.
-3. Las animaciones son poses por esqueleto, interpoladas con claves; no hay cuadros dibujados a mano. Caída, levantarse y golpes son funcionales, pero un artista las mejoraría.
-4. La arquera tiene 4 vistas dibujadas. Para ocho hacen falta: noreste, sureste, suroeste, noroeste (reposo y caminar, 8 + 4 cuadros). No se simulan.
-5. Falta arte de objetos hechos a mano (cascos, armaduras, armas): hoy se arman con volúmenes.
-6. Atributos del jugador no se guardan en el servidor; el servidor usa los valores base.
-7. Pruebas visuales: capturas hechas en Chrome real (ver `pruebas/`), el juicio estético es de Marcos.
+1. Movimiento con teclado (`?teclado`) sigue por pasos; el movimiento libre es por clic.
+2. Los jugadores no se pueden atacar entre sí (PvP apagado por defecto); solo enemigos.
+3. La vida no se guarda al reiniciar (se reaparece con vida completa).
+4. Los atributos solo los fija el servidor; no hay subida de nivel ni reparto.
+5. `dar` es un atajo de administración provisional.
+6. Animaciones por esqueleto, no dibujadas a mano; la arquera sigue con 4 vistas dibujadas (faltan las diagonales).
+7. Falta arte de objetos hecho a mano (hoy se arman con volúmenes).
+8. Faltan `pruebas/atributos.js` y `pruebas/mando.js`; `pruebas/chrome-jugadores.js` está desactualizada.
+9. `respaldos-memoria` tiene 2 fallos que ya existían en 0afbd99. `respaldos` solo pasa si los archivos nuevos están agregados a git (copia solo lo que git sigue).
+10. Pruebas visuales en Chrome real; el juicio estético es de Marcos.

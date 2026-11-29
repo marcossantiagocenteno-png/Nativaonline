@@ -22,7 +22,7 @@ window.NV_MODULOS=[
   'motor/sprites',
   'juego/interfaz',
   'juego/personajes',
-  'juego/atributos',         // atributos 1–100 y sus fórmulas centralizadas (también los carga el servidor)
+  'juego/atributos','juego/combate',         // atributos 1–100 y sus fórmulas centralizadas (también los carga el servidor)
   'juego/control',           // máquina de estados, órdenes por clic, giro y combate por objetivo (lógica; no dibuja)
   'juego/aparejo',           // aparejo de celdas: gira, dobla y recolorea el arte del artista sin cambiarle el estilo
   'juego/acciones',          // acciones del personaje de glifos: golpear, recoger, caer, sentarse… sobre los cuadros de la arquera
@@ -67,7 +67,7 @@ window.NV_MODULOS=[
 window.NV_MODULOS_SERVIDOR=[
   'motor/base','motor/registro','mundo/diccionario','mundo/mundo-datos','mundo/generar','mundo/paneles','mundo/ediciones','mundo/huella','mundo/objetos',
   'luz-de-lunas/luz','mundo/viento','motor/entorno','juego/terreno','juego/caminos','juego/arbolado','juego/rocoso','juego/estructuras',
-  'juego/cuevas','juego/umbrales','juego/aguas','juego/puente-motores','juego/topes','juego/bocacueva','juego/atributos'
+  'juego/cuevas','juego/umbrales','juego/aguas','juego/puente-motores','juego/topes','juego/bocacueva','juego/atributos','juego/combate'
 ];
 window.NV_MODULOS_SOLO_CLIENTE=[
   'motor/fluidez','motor/pincel','motor/lienzo','arte/myrella','arte/arquero','motor/sprites','juego/interfaz','juego/personajes','juego/control','juego/aparejo','juego/acciones','juego/arquero','juego/cuerpo','juego/equipo','juego/detalle','juego/pasto',

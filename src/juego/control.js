@@ -42,13 +42,7 @@ const DURACION={          // ms; lo que depende de atributos se calcula aparte
 };
 
 /* lo que declara un arma: alcance (m), multiplicador de duración, en qué fracción del ciclo cae el impacto y qué anima */
-const ARMAS={
-  manos:  {alcance:1.4, ataque:1.00, impacto:0.45, anim:'golpe'},
-  espada: {alcance:1.8, ataque:1.15, impacto:0.50, anim:'tajo'},
-  daga:   {alcance:1.3, ataque:0.70, impacto:0.40, anim:'punzada'},
-  lanza:  {alcance:2.8, ataque:1.30, impacto:0.55, anim:'estocada'},
-  arco:   {alcance:9.0, ataque:1.50, impacto:0.70, anim:'disparo'}
-};
+const ARMAS=NV.combate.ARMAS;      // la tabla vive en juego/combate.js (la comparte el servidor)
 
 function nuevo(cfg){
   cfg=cfg||{};
@@ -63,6 +57,7 @@ function nuevo(cfg){
     ruta:null, destino:null, prox:0, pasosDados:0, pasosTotal:0, marcha:'caminar',
     blanco:null, replanT:0, blancoPos:null,
     pendiente:null, impactoHecho:false,
+    v:0, _tMov:0, externo:false, angMeta:0, movExt:false, correExt:false,
     empuje:{x:0,y:0}, empujeT:-1, empujeAng:0, retroceso:0,
     vivo:true, nGolpes:0
   };
@@ -73,6 +68,11 @@ const A=()=>NV.atributos;
 function recalcular(c,atributos,mods){
   if(!A()) return;
   c.calc=A().calcular(A().sumar(atributos,mods));
+}
+/* con los valores finales que calcula el servidor: atributos propios + lo equipado, por las mismas fórmulas (juego/combate.js) */
+function recalcularEquipo(c,atributos,equipo){
+  if(!NV.combate) return;
+  c.arma=NV.combate.armaDe(equipo); c.calc=NV.combate.derivar(atributos,equipo);
 }
 /* la duración de un paso: arranca despacio, llega a la marcha y frena al final (aceleración y desaceleración) */
 function duracionPaso(c,i,restan,corre){
@@ -103,6 +103,46 @@ function rumboRuta(c){
   return angDe(sx/w,sy/w);
 }
 
+/* ───────── movimiento libre ─────────
+   Un control cuyo `io` trae `mover` NO anda por casillas: avanza en metros con decimales, acelera y frena de verdad (atributos: acelMs, frenoMs,
+   vCaminar, vCorrer) y sigue una ruta de puntos. La ruta sale del buscador de caminos (que trabaja con casillas) y se ENDEREZA: de cada punto se
+   salta al más lejano al que se llega en línea recta sin tocar nada sólido. Quien decide si ese movimiento vale es el servidor (presencia.js). */
+const libreIo=c=>!!(c.io&&c.io.mover);
+function enderezar(c,cam){
+  const io=c.io; if(!libreIo(c)||!io.linea||cam.length<2) return cam;
+  const p=io.pos(), r=[]; let desde={x:p.x,y:p.y}, i=0;
+  while(i<cam.length){
+    let j=cam.length-1;
+    while(j>i&&!io.linea(desde.x,desde.y,cam[j].x,cam[j].y)) j--;
+    r.push({x:cam[j].x,y:cam[j].y}); desde=cam[j]; i=j+1;
+  }
+  return r;
+}
+const largoRuta=(c,p)=>{ let d=0,x=p.x,y=p.y; for(const w of c.ruta){ d+=Math.hypot(w.x-x,w.y-y); x=w.x; y=w.y; } return d; };
+/* un cuadro de marcha libre. Devuelve false si hay que terminar (llegó o se trabó). */
+function marchaLibre(c,ahora){
+  const io=c.io, k=c.calc, dt=Math.max(0,Math.min(100,ahora-(c._tMov||ahora))); c._tMov=ahora;
+  const vmax=c.estado==='correr'?k.vCorrer:k.vCaminar;
+  const aA=vmax/(k.acelMs/1000), aF=vmax/(k.frenoMs/1000);
+  let p=io.pos();
+  const D=largoRuta(c,p);
+  if(D<0.03){ c.ruta=[]; c.v=0; return false; }
+  const vObj=Math.max(0.6,Math.min(vmax,Math.sqrt(2*aF*D)));            // frena para llegar justo (con un mínimo, para no arrastrarse)
+  c.v=c.v<vObj?Math.min(vObj,c.v+aA*dt/1000):Math.max(vObj,c.v-aF*dt/1000);
+  let paso=c.v*dt/1000;
+  while(paso>1e-6&&c.ruta.length){
+    const w=c.ruta[0], d=Math.hypot(w.x-p.x,w.y-p.y);
+    const m=Math.min(d,paso), ux=d>0?(w.x-p.x)/d:0, uy=d>0?(w.y-p.y)/d:0;
+    const q=io.mover(ux*m,uy*m);
+    if(!q){ c.v=0; return false; }                                          // algo sólido: no se avanza
+    const hecho=Math.hypot(q.x-p.x,q.y-p.y); p=q; paso-=m;
+    if(hecho<m*0.4){ c.v=0; return false; }                                 // sólo se pudo una parte: está contra una pared
+    if(m>=d-1e-6) c.ruta.shift();
+  }
+  c.pasosDados++;
+  return true;
+}
+
 /* ───────── órdenes ───────── */
 
 /* Se pide algo que no se puede hacer ahora: se guarda (sólo la última) y se hace al terminar lo que está en curso. */
@@ -120,7 +160,7 @@ function aplicar(c,o,ahora){
       parar(c);
       const p=io.pos(), cam=io.camino(p.x,p.y,o.x,o.y);
       if(!cam||!cam.length){ if(c.estado!=='reposo') entrar(c,'reposo',ahora); return false; }
-      c.ruta=cam.slice(); c.destino={x:o.x,y:o.y}; c.pasosTotal=cam.length; c.pasosDados=0;
+      c.ruta=enderezar(c,cam.slice()); c.destino={x:o.x,y:o.y}; c.pasosTotal=cam.length; c.pasosDados=0;
       c.marcha=(o.correr||cam.length>=c.umbralCorrer)?'correr':'caminar';
       if(c.estado==='agachado'||c.estado==='sentado'){ c.pendiente=null; salirDe(c,ahora); c.pendiente=o; return true; }
       arrancar(c,ahora); return true;
@@ -154,7 +194,8 @@ function arrancar(c,ahora){
 function empezarMarcha(c,ahora){
   c.giroLuego=false;
   entrar(c,c.marcha,ahora,0);
-  c.prox=ahora;     // el primer paso sale ya
+  c.prox=ahora;     // el primer paso sale ya (marcha por casillas)
+  c.v=0; c._tMov=ahora;   // marcha libre: arranca de quieto y acelera
 }
 
 /* perseguir a un blanco: ruta hasta quedar dentro del alcance; al llegar, girar y atacar */
@@ -168,7 +209,7 @@ function acercar(c,ahora){
   if(!cam||!cam.length){ parar(c); entrar(c,'reposo',ahora); return; }
   cam.pop();                               // la casilla del blanco no se pisa
   if(!cam.length){ prepararAtaque(c,ahora,o); return; }
-  c.ruta=cam; c.pasosTotal=cam.length; c.pasosDados=0; c.marcha=cam.length>=c.umbralCorrer?'correr':'caminar';
+  c.ruta=enderezar(c,cam); c.pasosTotal=cam.length; c.pasosDados=0; c.marcha=cam.length>=c.umbralCorrer?'correr':'caminar';
   if(c.estado==='caminar'||c.estado==='correr'){ /* sigue andando: la ruta nueva sustituye a la vieja */ }
   else arrancar(c,ahora);
 }
@@ -182,11 +223,22 @@ function empezarAtaque(c,ahora){
   c.ataqueLuego=false; c.impactoHecho=false;
   const ar=ARMAS[c.arma]||ARMAS.manos;
   entrar(c,'atacar',ahora,Math.round(c.calc.ataqueMs*ar.ataque));
+  if(c.io.empezarAtaque) c.io.empezarAtaque(c.blanco,c.ang);          // en el modo oficial: se le pide el golpe al servidor (él decide)
 }
 
 /* ───────── el paso del tiempo ───────── */
 function tick(c,ahora){
   const io=c.io;
+  /* un personaje que NO controla este cliente (otro jugador, un enemigo del servidor): el servidor dice hacia dónde mira y si anda;
+     acá sólo se suaviza el giro y se elige la pose. Las acciones (atacar, golpeado, caer…) siguen su curso por el mismo camino de siempre. */
+  if(c.externo&&(c.estado==='reposo'||c.estado==='caminar'||c.estado==='giro'||c.estado==='correr')){
+    const dt=Math.max(0,Math.min(100,ahora-(c._tAng||ahora))); c._tAng=ahora;
+    const d=norm(c.angMeta-c.ang), vmax=PI/c.calc.giroMs*dt*1.6;
+    c.ang=norm(c.ang+lim(d,-vmax,vmax));
+    const e=c.movExt?(c.correExt?'correr':'caminar'):'reposo';
+    if(c.estado!==e) entrar(c,e,ahora,0);
+    return;
+  }
   /* el ángulo sigue al camino mientras se anda: gira sin parar, a la velocidad de giro del personaje */
   if(c.estado==='caminar'||c.estado==='correr'){
     const meta=rumboRuta(c), d=norm(meta-c.ang);
@@ -219,6 +271,18 @@ function tick(c,ahora){
       }
       if(c.estado!=='caminar'&&c.estado!=='correr') break;
       if(!c.ruta||!c.ruta.length){ if(!c.blanco){ parar(c); entrar(c,'reposo',ahora); } else acercar(c,ahora); break; }
+      if(libreIo(c)){
+        if(c.blanco){                                   // persiguiendo: al quedar dentro del alcance, se frena y se ataca
+          const o=io.objetivo(c.blanco), p=io.pos(), ar=ARMAS[c.arma]||ARMAS.manos;
+          if(o&&Math.hypot(o.x-p.x,o.y-p.y)<=ar.alcance*0.9){ c.v=0; c.ruta=null; prepararAtaque(c,ahora,o); break; }
+        }
+        const sigue=marchaLibre(c,ahora);
+        if(!sigue){
+          if(c.blanco){ acercar(c,ahora); }             // llegó al final de la ruta pero el blanco se movió: se vuelve a calcular
+          else { parar(c); c.v=0; entrar(c,'reposo',ahora); }
+        }
+        break;
+      }
       let n=0;
       while(c.ruta&&c.ruta.length&&ahora>=c.prox&&n<2){
         const p=io.pos(), s=c.ruta[0];
@@ -316,11 +380,24 @@ function pose(c,ahora){
     impacto:(ARMAS[c.arma]||ARMAS.manos).impacto
   };
 }
+/* los otros personajes: el servidor dice hacia dónde miran y si andan */
+function externo(c,o){
+  c.externo=true; c.angMeta=o.ang==null?c.angMeta:o.ang; c.movExt=!!o.mov; c.correExt=!!o.corre;
+  if(o.salto) c.ang=c.angMeta;
+}
+/* alguien empezó un golpe (lo avisa el servidor): se representa sin decidir nada */
+function forzarAtaque(c,ahora,o){
+  if(!c.vivo) return false;
+  parar(c); c.pendiente=null; c.arma=o.arma||c.arma; if(o.ang!=null) c.ang=norm(o.ang);
+  c.impactoHecho=false; c.blanco=null; c.ruta=null;
+  entrar(c,'atacar',ahora,o.ciclo||Math.round(c.calc.ataqueMs*(ARMAS[c.arma]||ARMAS.manos).ataque));
+  return true;
+}
 /* ¿hay algo que pida cuadros? */
 const activo=c=>!(c.estado==='reposo'||c.estado==='muerto'||c.estado==='agachado'||c.estado==='sentado')||c.empujeT>=0;
 
 NV.control={
-  nuevo:nuevo, tick:tick, pose:pose, activo:activo, recalcular:recalcular,
+  nuevo:nuevo, tick:tick, pose:pose, activo:activo, recalcular:recalcular, recalcularEquipo:recalcularEquipo,
   ir:(c,x,y,ahora,o)=>aceptar(c,{t:'ir',x:x,y:y,correr:o&&o.correr},ahora),
   atacar:(c,obj,ahora)=>aceptar(c,{t:'atacar',obj:obj},ahora),
   parar:(c,ahora)=>aceptar(c,{t:'parar'},ahora),
@@ -331,7 +408,7 @@ NV.control={
   caer:(c,ahora)=>aceptar(c,{t:'caer'},ahora),
   morir:(c,ahora)=>aceptar(c,{t:'morir'},ahora),
   revivir:(c,ahora)=>{ if(!c.vivo||c.estado==='muerto'||c.estado==='tendido'){ c.pendiente=null; return aplicar(c,{t:'revivir'},ahora); } return false; },
-  recibirGolpe:recibirGolpe, girarA:girarA,
+  recibirGolpe:recibirGolpe, girarA:girarA, externo:externo, forzarAtaque:forzarAtaque,
   duracionPaso:duracionPaso, ARMAS:ARMAS, OCHO:OCHO, DURACION:DURACION,
   angDe:angDe, ochoDe:ochoDe, cuatroDe:cuatroDe, norm:norm
 };

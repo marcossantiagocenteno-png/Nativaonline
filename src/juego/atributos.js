@@ -25,19 +25,21 @@ const BASE=50, MIN=1, MAX=100;
 const CONFIG={
   pasoCaminarMs:186,      // = PASO_MS de jugar.js y servidor/presencia.js
   pasoCorrerMs:112,       // correr: 0,6 del paso (lo que ya hacía Mayús)
-  rampaPasos:3,           // en cuántos pasos se alcanza (o se pierde) la marcha
-  arranqueK:1.9,          // el primer paso dura esto × el paso de marcha; baja hasta 1
+  acelMs:520,             // en cuánto tiempo se llega de quieto a la marcha (aceleración)
+  frenoMs:420,            // y en cuánto se frena desde la marcha (desaceleración)
   giroMs:380,             // un giro de 180°
   ataqueMs:900,           // un ciclo de ataque (de un golpe al siguiente)
   golpe:10,               // fuerza de un golpe (unidad de la regla de combate, no se muestra)
   esquiva:0.05,           // probabilidad de esquivar
   recuperaMs:420,         // en recuperarse de un impacto
-  retrocesoM:0.6          // cuánto lo empuja un impacto
+  retrocesoM:0.6,         // cuánto lo empuja un impacto
+  vida:100                // resistencia (unidad de la regla de combate, no se muestra)
 };
 
 /* Qué atributo gobierna cada efecto. valor = base × (1 + (atributo−50)/50 × k).
    k>0 : más atributo, más efecto. Para tiempos (ms) el efecto se DIVIDE (más atributo = menos tiempo). */
 const EFECTOS={
+  vida:           {attr:'fuerza',     k:0.40},   // más fuerza, más aguante
   velocidadPaso:  {attr:'movimiento', k:0.60},   // metros por segundo (el paso dura 1/velocidad)
   rampa:          {attr:'agilidad',   k:0.50},   // arrancar y frenar más rápido
   giro:           {attr:'agilidad',   k:0.60},   // giro más rápido
@@ -78,14 +80,19 @@ function calcular(a){
     atributos:a,
     pasoCaminarMs: Math.round(C.pasoCaminarMs/f('velocidadPaso')),
     pasoCorrerMs:  Math.round(C.pasoCorrerMs/f('velocidadPaso')),
-    rampaPasos:    Math.max(1,Math.round(C.rampaPasos/f('rampa'))),
-    arranqueK:     1+(C.arranqueK-1)/f('rampa'),
+    vCaminar:      1000/Math.round(C.pasoCaminarMs/f('velocidadPaso')),      // metros por segundo
+    vCorrer:       1000/Math.round(C.pasoCorrerMs/f('velocidadPaso')),
+    rampaPasos:    Math.max(1,Math.round(3/f('rampa'))),      // (paso a paso, mientras el movimiento no sea continuo)
+    arranqueK:     1+(1.9-1)/f('rampa'),
+    acelMs:        Math.round(C.acelMs/f('rampa')),
+    frenoMs:       Math.round(C.frenoMs/f('rampa')),
     giroMs:        Math.round(C.giroMs/f('giro')),
     ataqueMs:      Math.round(C.ataqueMs/f('ataque')),
     golpe:         C.golpe*f('golpe'),
     esquiva:       lim(C.esquiva*f('esquiva'),0,0.75),
     recuperaMs:    Math.round(C.recuperaMs/f('recuperacion')),
-    retrocesoM:    C.retrocesoM*f('retroceso')
+    retrocesoM:    C.retrocesoM*f('retroceso'),
+    vidaMax:       Math.round(C.vida*f('vida'))
   };
 }
 

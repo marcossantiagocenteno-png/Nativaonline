@@ -4,7 +4,9 @@
 
    Qué se guarda (un archivo por personaje, datos/personajes/<usuarioId>.json):
      · identidad: usuarioId, nombre (el que le tocó al nacer, ahora permanente), creado, visto
-     · ubicación: x, y (metros), mirando
+     · ubicación: x, y (metros, con decimales: el movimiento es libre), ang (hacia dónde mira, en radianes: 0 sur, π/2 este), mirando (cuatro direcciones)
+     · cuerpo: atributos {fuerza, velocidad, movimiento, agilidad: 1–100} y equipo {ranura: objeto}. Los fija SÓLO el servidor; los valores finales
+       (con lo equipado sumado) los calcula src/juego/combate.js con las fórmulas de atributos.js. La vida no se guarda: se entra con la vida entera.
      · progreso: nivel, experiencia, inventario [{id, cant}]
    El progreso lo escribe SÓLO el servidor (otorgarExperiencia, darObjeto, quitarObjeto…). Ningún mensaje del protocolo llega hasta acá: un cliente no
    puede darse nada. Hoy el juego no tiene mecánicas que lo usen (DISENO.md: «no hay botín, no hay barras de experiencia»): los campos están
@@ -20,7 +22,9 @@ const FORMATO=1;
 const RE_ID=/^[0-9a-f]{12}$/, RE_ARCHIVO=/^([0-9a-f]{12})\.json$/, RE_OBJETO=/^[a-z0-9_-]{1,32}$/;
 const DIRS=['norte','sur','este','oeste'];
 const TOPES={coord:1e6,nivel:1000,experiencia:2e9,casillas:200,cantidad:9999,nombre:40};
-const CAMPOS_EDITABLES=['nombre','x','y','mirando','nivel','experiencia','inventario'];
+const CAMPOS_EDITABLES=['nombre','x','y','ang','mirando','atributos','equipo','nivel','experiencia','inventario'];
+const ATRIBUTOS=['fuerza','velocidad','movimiento','agilidad'];
+const RANURAS=['base','torso','piernas','botas','guantes','cinturon','capa','casco','mano_d','mano_i','accesorio'];
 
 const sumaDe=r=>{ const o=Object.assign({},r); delete o.c; return crypto.createHash('sha256').update(JSON.stringify(o)).digest('hex').slice(0,16); };
 const entero=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
@@ -33,7 +37,17 @@ function validar(r,idEsperado){
   if(!RE_ID.test(r.id||'')) return 'identidad inválida';
   if(idEsperado&&r.id!==idEsperado) return 'la identidad ('+r.id+') no es la del archivo ('+idEsperado+')';
   if(typeof r.nombre!=='string'||!r.nombre.length||r.nombre.length>TOPES.nombre||/[\u0000-\u001f\u007f]/.test(r.nombre)) return 'nombre inválido';
-  if(!entero(r.x,-TOPES.coord,TOPES.coord)||!entero(r.y,-TOPES.coord,TOPES.coord)) return 'ubicación inválida';
+  const coord=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=TOPES.coord;
+  if(!coord(r.x)||!coord(r.y)) return 'ubicación inválida';
+  if(r.ang!==undefined&&!(typeof r.ang==='number'&&Number.isFinite(r.ang)&&Math.abs(r.ang)<=100)) return 'ángulo inválido';
+  if(r.atributos!==undefined){
+    const a=r.atributos; if(!a||typeof a!=='object'||Array.isArray(a)) return 'atributos inválidos';
+    for(const k of Object.keys(a)){ if(!ATRIBUTOS.includes(k)||!entero(a[k],1,100)) return 'atributo inválido ('+k+')'; }
+  }
+  if(r.equipo!==undefined){
+    const q=r.equipo; if(!q||typeof q!=='object'||Array.isArray(q)) return 'equipo inválido';
+    for(const k of Object.keys(q)){ if(!RANURAS.includes(k)||typeof q[k]!=='string'||!RE_OBJETO.test(q[k])) return 'equipo inválido ('+k+')'; }
+  }
   if(!DIRS.includes(r.mirando)) return 'dirección inválida';
   if(!entero(r.nivel,1,TOPES.nivel)) return 'nivel inválido';
   if(!entero(r.experiencia,0,TOPES.experiencia)) return 'experiencia inválida';
@@ -101,7 +115,7 @@ function crearPersonajes(op){
       if(!RE_ID.test(id||'')) throw new Error('identidad inválida');
       if(registros.has(id)) return copiar(registros.get(id));
       const t=ahora(), p=perfil||{};
-      const r={formato:FORMATO,id,nombre:p.nombre,x:p.x,y:p.y,mirando:p.mirando||'sur',nivel:1,experiencia:0,inventario:[],creado:t,visto:t};
+      const r={formato:FORMATO,id,nombre:p.nombre,x:p.x,y:p.y,ang:p.ang==null?0:p.ang,mirando:p.mirando||'sur',atributos:p.atributos||{fuerza:50,velocidad:50,movimiento:50,agilidad:50},equipo:p.equipo||{},nivel:1,experiencia:0,inventario:[],creado:t,visto:t};
       sellar(r); const v=validar(r,id); if(v) throw new Error('no se puede crear el personaje: '+v);
       registros.set(id,r); escribir(id); return copiar(r);
     },

@@ -21,7 +21,9 @@ const gustN=makeNoise(mulberry(7717));
 /* Dónde está el personaje AHORA MISMO, entre la casilla de la que salió y a la
    que va. Camina de a un metro, pero dibujarlo saltando un metro entero son
    dieciocho columnas de un cuadro al otro: no camina, aparece más allá. */
+NV.fino=null;       // movimiento libre: {x,y} en metros con decimales (la casilla `me` es su redondeo). null = el paso a paso de siempre.
 NV.posDibujo=function(ahora){
+  if(NV.fino) return {x:NV.fino.x,y:NV.fino.y,tp:0,L:1};
   const pm=NV.pasoMs||PASO_MS;
   const tp=Math.max(0,Math.min(1,(ahora-(NV.ultimoPaso||0))/pm));
   const x0=(NV.desdeX===undefined?me.x:NV.desdeX);
@@ -61,7 +63,36 @@ function rumboDe(dx,dy){
   return esVertical ? (sy<0?'norte':'sur') : (sx>0?'este':'oeste');
 }
 
+/* Movimiento libre: un desplazamiento en metros (con decimales). Si el destino es sólido se desliza por el eje que queda libre. Devuelve la
+   posición nueva o null si no hay por dónde. `me` sigue siendo la casilla (el redondeo): lo de casillas (mapa, cuevas, guardado) sigue igual. */
+NV.moverFino=function(dx,dy){
+  if(NV.acciones&&NV.jugadorP&&NV.acciones.actual(NV.jugadorP)) return null;
+  const f=NV.fino||{x:me.x,y:me.y};
+  const val=(x,y)=>{ const cx=Math.round(x), cy=Math.round(y); return !!NV.sueloEn(cx,cy)&&!NV.solidoEn(cx,cy)&&!(NV.subescenas&&NV.subescenas.bloquea(cx,cy)); };
+  let nx=f.x+dx, ny=f.y+dy;
+  if(!val(nx,ny)){ if(dx&&val(nx,f.y)) ny=f.y; else if(dy&&val(f.x,ny)) nx=f.x; else return null; }
+  const d=Math.hypot(nx-f.x,ny-f.y); if(d<1e-9) return null;
+  NV.fino={x:nx,y:ny};
+  NV.andado=(NV.andado||0)+d;                       // metros caminados: de ahí sale la zancada
+  NV.ultimoPaso=Date.now(); NV.pasoMs=PASO_MS;      // mantiene vivo el lazo de cuadros
+  const cx=Math.round(nx), cy=Math.round(ny);
+  if(cx!==me.x||cy!==me.y){
+    const gq=NV.sueloEn(cx,cy);
+    if(gq==='A') bubble('El agua te llega a los tobillos y arrastra.'); else if(gq==='a') bubble('Pisás el arroyo; apenas te moja las botas.');
+    me.x=cx; me.y=cy; hide(); animarSuave(); drawMap(); guardar();
+    if(NV.subescenas) NV.subescenas.alPisar();
+  }
+  return NV.fino;
+};
+/* ¿hay camino recto libre entre dos puntos? (para enderezar rutas: se mira cada 0,25 m) */
+NV.lineaLibre=function(x0,y0,x1,y1){
+  const d=Math.hypot(x1-x0,y1-y0), n=Math.max(1,Math.ceil(d/0.25));
+  for(let i=1;i<=n;i++){ const cx=Math.round(x0+(x1-x0)*i/n), cy=Math.round(y0+(y1-y0)*i/n); if(!NV.sueloEn(cx,cy)||NV.solidoEn(cx,cy)||(NV.subescenas&&NV.subescenas.bloquea(cx,cy))) return false; }
+  return true;
+};
 function move(dx,dy,tIdeal,durMs){
+  if(NV.fino){ NV.desdeX=NV.fino.x; NV.desdeY=NV.fino.y; NV.ultimoPaso=Date.now(); NV.pasoMs=PASO_MS; NV.fino=null; }   // un paso por casillas: desde donde se ve ahora, interpolando como siempre
+  if(NV.jugadorC&&(NV.jugadorC.vivo===false||NV.jugadorC.estado==='caer'||NV.jugadorC.estado==='tendido'||NV.jugadorC.estado==='muerto'||NV.jugadorC.estado==='golpeado')) return false;   // caído, muerto o recibiendo un golpe: no camina
   /* mientras hace una acción del aparejo de la arquera (golpear, recoger, caída, sentada) no camina */
   if(NV.acciones&&NV.jugadorP&&NV.acciones.actual(NV.jugadorP)) return false;
   const dur=durMs||pasoActual();

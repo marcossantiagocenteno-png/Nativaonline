@@ -50,7 +50,7 @@ NV.avanzarPersonaje=function(p,dx,dy,ahora){
   p.mirando = dy<0?'norte' : dy>0?'sur' : dx>0?'este' : 'oeste';
   p.desdeX=p.x; p.desdeY=p.y;
   p.x+=dx; p.y+=dy;
-  p.andado=(p.andado||0)+Math.hypot(dx,dy);
+  p.andado=(p.andado||0)+Math.hypot(dx,dy); p.segL=Math.hypot(dx,dy)||1;
   p.ultimoPaso=ahora||Date.now();
   return true;
 };
@@ -60,7 +60,7 @@ NV.posPersonaje=function(p,ahora){
   const tp=Math.max(0,Math.min(1,(ahora-(p.ultimoPaso||0))/(p.pasoMs||186)));
   const x0=(p.desdeX===undefined?p.x:p.desdeX);
   const y0=(p.desdeY===undefined?p.y:p.desdeY);
-  return {x:x0+(p.x-x0)*tp, y:y0+(p.y-y0)*tp, tp:tp};
+  return {x:x0+(p.x-x0)*tp, y:y0+(p.y-y0)*tp, tp:tp, L:p.segL||1};      // L: lo que mide el tramo (1 m en los pasos; con movimiento libre, lo que mida)
 };
 
 /* La luz que le toca: la del cielo, con piso para que no desaparezca, más el

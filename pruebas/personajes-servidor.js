@@ -50,7 +50,16 @@ const cerrar=async C=>{ C.ws.close(); for(let i=0;i<40&&C.cerrado===null;i++) aw
     ok(P.quitarObjeto(id,'piedra',2)===true&&P.obtener(id).inventario[0].cant===3&&P.quitarObjeto(id,'pluma',1)===true&&P.obtener(id).inventario.length===1,'quitarObjeto resta y retira el objeto al llegar a cero');
     ok(P.quitarObjeto(id,'piedra',9)===false&&P.quitarObjeto(id,'nada',1)===false&&P.obtener(id).inventario[0].cant===3,'quitar de más o lo que no hay: falso y no cambia nada');
     const rechaza=(f,t)=>{ let e=null; try{ f(); }catch(x){ e=x; } ok(!!e,t); };
-    rechaza(()=>P.actualizar(id,{x:1.5}),'una coordenada no entera se rechaza');
+    rechaza(()=>P.actualizar(id,{x:NaN}),'una coordenada que no es un número finito se rechaza');
+    rechaza(()=>P.actualizar(id,{x:'1'}),'una coordenada de texto se rechaza');
+    rechaza(()=>P.actualizar(id,{atributos:{fuerza:0}}),'un atributo fuera de 1–100 se rechaza');
+    rechaza(()=>P.actualizar(id,{atributos:{fuerza:50.5}}),'un atributo con decimales se rechaza');
+    rechaza(()=>P.actualizar(id,{atributos:{poder:50}}),'un atributo desconocido se rechaza');
+    rechaza(()=>P.actualizar(id,{equipo:{varita:'espada_hierro'}}),'una ranura desconocida del equipo se rechaza');
+    rechaza(()=>P.actualizar(id,{equipo:{mano_d:'Espada Hierro!'}}),'un id de objeto mal formado se rechaza');
+    rechaza(()=>P.actualizar(id,{ang:'norte'}),'un ángulo que no es número se rechaza');
+    ok(P.actualizar(id,{x:1.5,ang:1.57,atributos:{fuerza:70,velocidad:50,movimiento:50,agilidad:50},equipo:{mano_d:'espada_hierro'}})&&P.obtener(id).x===1.5&&P.obtener(id).equipo.mano_d==='espada_hierro','ahora sí: posición con decimales, ángulo, atributos y equipo válidos se aceptan');
+    P.actualizar(id,{x:13});
     rechaza(()=>P.actualizar(id,{nivel:0}),'nivel 0 se rechaza'); rechaza(()=>P.actualizar(id,{nivel:1001}),'nivel sobre el tope se rechaza');
     rechaza(()=>P.actualizar(id,{experiencia:-1}),'experiencia negativa se rechaza');
     rechaza(()=>P.actualizar(id,{mirando:'arriba'}),'una dirección que no existe se rechaza');

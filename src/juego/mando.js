@@ -18,6 +18,7 @@
   const q=(typeof location!=='undefined'&&location.search)||'';
   const CAMPO=/[?&]campo(=|&|$)/.test(q);
 
+  const OFI=()=>!!(NV.oficial&&NV.oficial.activo);
   const libre=(x,y)=>!!NV.sueloEn(x,y)&&!NV.solidoEn(x,y);
   const ocupada=(x,y,salvo)=>{
     if(me&&me.x===x&&me.y===y&&salvo!=='yo') return true;
@@ -40,21 +41,26 @@
     if(!p.control){
       const ctl=NV.control.nuevo({ang:facing==='norte'?Math.PI:facing==='este'?Math.PI/2:facing==='oeste'?-Math.PI/2:0,atributos:p.atributos,
         io:{
-          pos:()=>({x:me.x,y:me.y}),
+          pos:()=>NV.fino?{x:NV.fino.x,y:NV.fino.y}:{x:me.x,y:me.y},
+          mover:(dx,dy)=>NV.moverFino(dx,dy),                           // movimiento libre: metros con decimales (el servidor valida cada tramo)
+          linea:(a,b,c2,d)=>NV.lineaLibre(a,b,c2,d),
           paso:(dx,dy,t,dur)=>{ NV.corriendo=jugador&&jugador.ctl.estado==='correr'; return move(dx,dy,t,dur); },
-          camino:(ax,ay,bx,by)=>buscarCamino(ax,ay,bx,by),
+          camino:(ax,ay,bx,by)=>buscarCamino(Math.round(ax),Math.round(ay),Math.round(bx),Math.round(by)),
           objetivo:o=>entidad(o),
           atacar:(o,info)=>combate.golpe(jugador,o,info),
+          /* en el modo oficial el golpe se le PIDE al servidor; él decide si llega, cuándo y cuánto */
+          empezarAtaque:(o)=>{ if(OFI()&&o&&o.oficial&&NV.jugadores&&NV.jugadores.atacar) NV.jugadores.atacar(o.id); },
           recoger:()=>{ /* aún no hay objetos en el suelo: el gesto se hace igual */ }
         }});
       p.control=ctl; NV.jugadorC=ctl;
       jugador={p:p,ctl:ctl,vida:100,muertoT:0};
+      if(yoPendiente) aplicarYo(yoPendiente);
       NV.equipo&&NV.equipo.alCambiar(p);
     }
   }
   const entidad=e=>{
     if(!e||!e.p) return null;
-    if(e===jugador) return {x:me.x,y:me.y,vivo:jugador.ctl.vivo};
+    if(e===jugador) return NV.fino?{x:NV.fino.x,y:NV.fino.y,vivo:jugador.ctl.vivo}:{x:me.x,y:me.y,vivo:jugador.ctl.vivo};
     return {x:e.p.x,y:e.p.y,vivo:e.ctl.vivo};
   };
 
@@ -122,17 +128,26 @@
     /* el jugador: su control, y el rumbo que usa el resto del juego (guardado, mirar, red) sale de su ángulo */
     const j=jugador;
     if(j.ctl.vivo===false&&!j.muertoT) j.muertoT=ahora;
-    if(j.muertoT&&ahora-j.muertoT>6000){ j.muertoT=0; j.vida=100; C().revivir(j.ctl,ahora); }
+    if(!OFI()&&j.muertoT&&ahora-j.muertoT>6000){ j.muertoT=0; j.vida=100; C().revivir(j.ctl,ahora); }      // en el modo oficial renace cuando el servidor lo dice
     C().tick(j.ctl,ahora);
     facing=C().cuatroDe(j.ctl.ang);
-    if(j.ctl.estado!=='correr'&&j.ctl.estado!=='caminar') NV.corriendo=false;
     if(!j.ctl.ruta&&!j.ctl.blanco&&NV.destino&&!(j.ctl.estado==='caminar'||j.ctl.estado==='correr'||j.ctl.estado==='giro')) NV.destino=null;
-    for(const e of lista){ tickIA(e,ahora); C().tick(e.ctl,ahora); }
+    NV.corriendo=j.ctl.estado==='correr';
+    for(const e of lista){
+      if(e.oficial){ if(e.vistoT&&ahora-e.vistoT>260&&e.ctl.movExt) C().externo(e.ctl,{mov:false}); }     // sin mensajes nuevos: quedó quieto
+      else tickIA(e,ahora);
+      C().tick(e.ctl,ahora);
+    }
   };
   NV.personajesActivos=function(){
     if(!jugador) return false;
-    if(lista.length) return true;
-    return C().activo(jugador.ctl);
+    if(C().activo(jugador.ctl)) return true;
+    const t=now();
+    for(const e of lista){
+      if(!e.oficial) return true;                                    // la escena de prueba (?campo): siempre en marcha
+      if(C().activo(e.ctl)||t-(e.p.ultimoPaso||0)<(e.p.pasoMs||120)+120) return true;
+    }
+    return false;
   };
 
   /* ───── el clic ───── */
@@ -141,7 +156,7 @@
     const CPM=NV.CPM(), HPM=NV.HPM(), RPM=NV.medidas().RPM, ES=NV.cuerpo?NV.cuerpo.escala():1, t=now();
     let mejor=null, md=1e9;
     for(const e of lista){
-      if(!e.ctl.vivo) continue;
+      if(!e.ctl.vivo||e.tipo==='jugador') continue;
       const P=NV.posPersonaje(e.p,t), K=e.p.cuerpo?e.p.cuerpo.alto:1.4;
       const alza=Math.round(NV.alturaEn(P.x+0.5,P.y+0.5)*HPM);
       const bc=(P.x-camX)*CPM+CPM/2, br=(P.y-camY)*RPM+RPM-1-alza+(NV.liftFila||0);
@@ -174,6 +189,99 @@
     return true;
   }
 
+  /* ───── el modo oficial: lo que manda el servidor ─────
+     El servidor decide los golpes, el daño, la muerte, los atributos y el equipo (servidor/combate.js). Acá sólo se REPRESENTA:
+     cada personaje ajeno (otro jugador, un enemigo) es un control "externo": el servidor dice hacia dónde mira y si anda, y los golpes
+     llegan como mensajes. Nada de lo que se hace acá cambia vida, daño ni objetos. */
+  let yoPendiente=null;
+  const remotos=new Map();                         // id del servidor → entrada de `lista`
+  const hash=t=>{ let h=2166136261; for(let i=0;i<t.length;i++){ h^=t.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; };
+  /* un cuerpo distinto por jugador (sale del id: todos lo ven igual) */
+  function cuerpoDeId(id){
+    const h=hash(id), sexo=(h&1)?'mujer':'hombre', pe=sexo==='mujer'?['largo','trenza','coleta']:['corto','coleta','corto'];
+    return {sexo:sexo,edad:'adolescente',alto:1.34+((h>>3)%14)/100,complexion:['delgada','media','fuerte'][(h>>6)%3],peinado:pe[(h>>8)%3],tono:0.2+((h>>11)%60)/100,pelo:((h>>17)%90)/100};
+  }
+  /* el equipo que dice el servidor: se pone en las ranuras y el control recalcula con las mismas fórmulas */
+  function aplicarEquipoEn(p,equipo,atributos){
+    if(!p.cuerpo||!NV.equipo) return;
+    p.atributos=atributos||p.atributos||{};
+    const q=Object.assign({},p.cuerpo.puesto);
+    for(const k of NV.equipo.RANURAS) if(k!=='base') delete q[k];
+    p.cuerpo.puesto=q;
+    for(const id of Object.values(equipo||{})) NV.equipo.poner(p,id);
+    NV.equipo.alCambiar(p);
+  }
+  function aplicarYo(yo){
+    if(!yo) return;
+    if(!jugador){ yoPendiente=yo; return; }
+    yoPendiente=null; aplicarEquipoEn(jugador.p,yo.equipo,yo.atributos);
+    if(yo.ang!=null&&jugador.ctl.estado==='reposo') jugador.ctl.ang=yo.ang;
+  }
+  function remoto(info,tipo){
+    if(!NV.cuerpo||!NV.control||!NV.cuerpo.activo()) return null;
+    quitarRemoto(info.id);
+    const esEn=tipo==='enemigo';
+    const p=NV.nuevoPersonaje({arte:null,nombre:info.nombre,alto:1.4,x:info.x,y:info.y,mirando:'sur'});
+    p.cuerpo=NV.cuerpo.nuevo(esEn?{sexo:'hombre',edad:'adolescente',alto:1.42,complexion:'media',peinado:'coleta',tono:0.8,pelo:0.4}:cuerpoDeId(info.id));
+    p.alto=p.cuerpo.alto; p.atributos=info.atributos||{}; p.pasoMs=120;
+    const e={id:info.id,p:p,vida:100,tipo:tipo,oficial:true,casa:null,proxIA:0,muertoT:0,ctl:null,vistoT:0};
+    e.ctl=NV.control.nuevo({ang:info.ang||0,atributos:p.atributos,io:{pos:()=>({x:p.x,y:p.y}),objetivo:()=>null,atacar:()=>{},camino:()=>null,paso:()=>false,recoger:()=>{}}});
+    p.control=e.ctl; NV.control.externo(e.ctl,{ang:info.ang||0,mov:false,salto:true});
+    lista.push(e); NV.personajes.push(p); remotos.set(info.id,e);
+    aplicarEquipoEn(p,info.equipo,info.atributos);
+    if(info.estado==='muerto') NV.control.morir(e.ctl,now());
+    return e;
+  }
+  function quitarRemoto(id){
+    const e=remotos.get(id); if(!e) return;
+    const i=lista.indexOf(e); if(i>=0) lista.splice(i,1);
+    const k=NV.personajes.indexOf(e.p); if(k>=0) NV.personajes.splice(k,1);
+    remotos.delete(id);
+  }
+  /* una posición nueva del servidor: se interpola desde donde se VE ahora hasta ahí, en lo que tarda en llegar la siguiente */
+  function moverRemoto(id,x,y,ang,corre,salto){
+    const e=remotos.get(id); if(!e) return;
+    const p=e.p, t=now();
+    if(salto){ p.x=x; p.y=y; p.desdeX=undefined; p.desdeY=undefined; p.ultimoPaso=0; p.segL=1; C().externo(e.ctl,{ang:ang,mov:false,salto:true}); e.vistoT=0; return; }
+    const v=NV.posPersonaje(p,t), L=Math.hypot(x-v.x,y-v.y);
+    const dt=e.vistoT?Math.max(50,Math.min(300,t-e.vistoT)):120;
+    p.desdeX=v.x; p.desdeY=v.y; p.x=x; p.y=y; p.andado=(p.andado||0)+L; p.segL=L||1; p.ultimoPaso=t; p.pasoMs=dt;
+    p.mirando=C().cuatroDe(ang==null?e.ctl.ang:ang);
+    C().externo(e.ctl,{ang:ang==null?undefined:ang,mov:L>0.004,corre:!!corre});
+    if(L>0.004) e.vistoT=t; else if(!e.vistoT) e.vistoT=0;
+  }
+  const entradaDe=id=>(jugador&&NV.jugadores&&NV.jugadores.yo&&id===NV.jugadores.yo.id)?jugador:remotos.get(id);
+  /* lo que el servidor cuenta del combate */
+  function alServidor(m){
+    const t=now();
+    switch(m.t){
+      case 'atq': {
+        const e=remotos.get(m.id); if(!e) return;                          // el golpe propio ya se está animando (lo pidió este cliente)
+        C().forzarAtaque(e.ctl,t,{ang:m.ang,arma:m.arma,ciclo:m.ciclo}); break; }
+      case 'atq-no':
+        if(jugador&&m.motivo!=='pronto') C().parar(jugador.ctl,t);         // el servidor no lo aceptó: se cancela el intento (en 'pronto' basta con esperar al siguiente ciclo)
+        break;
+      case 'golpe': {
+        const e=entradaDe(m.o); if(!e) return;
+        if(!m.esq) C().recibirGolpe(e.ctl,t,C().norm((m.ang||0)+Math.PI),10*(m.f||1));
+        if(!m.vivo&&e.ctl.vivo) C().morir(e.ctl,t);
+        break; }
+      case 'muerte': { const e=entradaDe(m.id); if(e&&e.ctl.vivo) C().morir(e.ctl,t); break; }
+      case 'renace': {
+        const e=entradaDe(m.id); if(!e) return;
+        if(e!==jugador) moverRemoto(m.id,m.x,m.y,e.ctl.ang,false,true);
+        C().revivir(e.ctl,t); break; }
+      case 'ens':
+        for(const q of (m.l||[])){
+          const e=remotos.get(q.id); if(!e) continue;
+          moverRemoto(q.id,q.x,q.y,q.ang,false,false);
+          if(q.e==='muerto'&&e.ctl.vivo) C().morir(e.ctl,t);
+        }
+        break;
+      case 'eq': { const e=entradaDe(m.id); if(e) aplicarEquipoEn(e.p,m.equipo,e.p.atributos); break; }
+    }
+  }
+
   /* ───── la escena de prueba (?campo): dos personajes distintos, un enemigo y todo el equipo a mano ───── */
   function montarCampo(){
     if(!CAMPO||!NV.cuerpo||lista.length) return;
@@ -192,7 +300,8 @@
   }
 
   NV.mando={vestirJugador:vestirJugador,clic:clic,montarCampo:montarCampo,combate:combate,lista:lista,
-    jugador:()=>jugador,campo:CAMPO,nuevoControlado:nuevoControlado,enemigoEn:enemigoEn};
+    jugador:()=>jugador,campo:CAMPO,nuevoControlado:nuevoControlado,enemigoEn:enemigoEn,
+    remoto:remoto,quitarRemoto:quitarRemoto,moverRemoto:moverRemoto,alServidor:alServidor,aplicarYo:aplicarYo,remotos:remotos};
 
   if(NV.motores) NV.motores.registrar({id:'mando',nombre:'Mando del jugador (clic en terreno o enemigo, enemigos de prueba, combate de prueba)',estado:'integrado',
     archivo:'src/juego/mando.js',prueba:'pruebas/mando.js'});

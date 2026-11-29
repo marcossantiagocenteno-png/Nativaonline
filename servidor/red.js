@@ -11,6 +11,11 @@
        {t:'restaurar', n, version}               sólo admin.
        {t:'ping', ts}
        {t:'mover', x, y, e, c}                   un paso del jugador (un metro, cuatro direcciones). `e` = la época que le dio el servidor; `c`=1 si el paso es de carrera.
+       {t:'mover', l:1, x, y, a, e, c}           MOVIMIENTO LIBRE: posición en metros con decimales, `a` = ángulo (0 sur, π/2 este, π norte), `c`=1 si corre.
+                                                  El servidor valida la velocidad (la de sus atributos y equipo), el tramo y la colisión; si no vale, `pos`.
+       {t:'atacar', obj}                         pide golpear a `obj` (id de un enemigo o, con PvP, de un jugador). El servidor decide si llega, cuándo y cuánto.
+       {t:'equipar', equipo}                     {ranura: objeto}: sólo objetos que el personaje YA TIENE en su inventario (si no, error 'permiso').
+       {t:'dar', id}                             sólo admin: se da un objeto del catálogo a sí mismo (para probar el equipo mientras no hay botín).
        {t:'escena', dentro, x?, y?}              entra o sale de una cueva (adentro desaparece de la vista de los demás)
        {t:'reaparecer'}                          volver cerca del punto de partida
        {t:'resync'}                              pide el mundo entero otra vez (sin cortar la conexión)
@@ -23,8 +28,11 @@
        {t:'pong', ts}
      presencia (ver servidor/presencia.js): `bienvenida` trae además yo:{id,nombre,x,y,mirando,e} y jugadores:[…]; después llegan
        {t:'j+', j:{id,nombre,x,y,mirando}} · {t:'j-', id} · {t:'mov', id, x, y, mirando, salto} (salto = teletransporte, sin animar el paso)
-       {t:'pos', x, y, mirando, e, motivo}      sólo a quien se corrige: su posición verdadera y su época nueva (motivos: lejos, solido, rapido,
-                                                formato, obra, inicio, escena)
+       {t:'pos', x, y, mirando, ang, e, motivo} sólo a quien se corrige: su posición verdadera y su época nueva (motivos: lejos, solido, rapido,
+                                                formato, obra, inicio, escena, inmovil, renace)
+     combate (ver servidor/combate.js): {t:'atq',id,obj,arma,ang,ciclo} · {t:'atq-no',obj,motivo} · {t:'golpe',a,o,esq,v,vivo,ang} · {t:'muerte',id}
+       · {t:'renace',id,x,y,v} · {t:'ens',l:[…]} (enemigos que se movieron) · {t:'eq',id,equipo,arma} (alguien cambió su equipo).
+       `bienvenida` trae además enemigos:[…] y en yo/jugadores: ang, atributos, equipo, v (fracción de vida, nunca un número absoluto).
    HTTP: GET /salud (dice también si hay clave de administrador configurada: sólo sí o no) · POST /entrar ({clave} → {sesion, vence}; con freno de intentos)
          · POST /salir (revoca la sesión) · GET /copia (admin, Authorization: Bearer <sesión>) · POST /importar (admin, cuerpo = la copia)
    Seguridad: sólo el servidor decide qué se acepta (los clientes no imponen nada); un rol sin permiso recibe 'permiso' y no cambia nada;
@@ -37,6 +45,7 @@ const {crearIdentidad,puede}=require('./identidad.js');
 const {crearFreno,bloqueDeRed}=require('./sesiones.js');
 const {crearPresencia}=require('./presencia.js');
 const {crearPersonajes}=require('./personajes.js');
+const {crearCombate}=require('./combate.js');
 const VERSION=1;
 
 async function iniciarServidor(op){
@@ -57,13 +66,17 @@ async function iniciarServidor(op){
   const lim={mensaje:op.maxMensaje||256*1024, copia:op.maxCopia||32*1024*1024, clientes:op.maxClientes||200, porSegundo:op.maxPorSegundo||60, lento:8*1024*1024};
   const pres=op.presencia||crearPresencia({NV:mo.NV,aleatorio:op.aleatorio,ahora:op.ahora});
   const log=op.log||(()=>{}), clientes=new Set(), porJugador=new Map();
+  /* combate oficial: lo decide el servidor (servidor/combate.js). Los avisos van a todos los que ya tienen personaje; los privados, a uno. */
+  const cmb=crearCombate({NV:mo.NV,presencia:pres,ahora:op.ahora,azar:op.azar||op.aleatorio,pvp:!!op.pvp,enemigos:op.enemigos||[],reaparecenJugadorMs:op.reaparecenJugadorMs,reaparecenEnemigoMs:op.reaparecenEnemigoMs,
+    emitir:m=>avisarJugadores(m,null),
+    aCliente:(id,m)=>{ const c=porJugador.get(id); if(c) enviar(c,m); }});
   /* personajes permanentes: uno por dispositivo (op.personajes===false los apaga: todos temporales, como antes) */
   const personajes=op.personajes===false?null:crearPersonajes({dir:mo.alm.dir,ahora:op.ahora,log});
   const conPersonaje=new Set();          // dispositivos que ya tienen una conexión con su personaje permanente: una segunda pestaña es temporal
   const guardarPosicion=c=>{
     if(!personajes||!c.pk||!c.pj) return;
     const j=pres.get(c.pj); if(!j) return;
-    try{ personajes.actualizar(c.pk,{x:j.x,y:j.y,mirando:j.mirando}); }catch(e){ log('personaje '+c.pk+': '+e.message); }
+    try{ personajes.actualizar(c.pk,{x:Math.round(j.x*100)/100,y:Math.round(j.y*100)/100,ang:Math.round((j.ang||0)*100)/100,mirando:j.mirando}); }catch(e){ log('personaje '+c.pk+': '+e.message); }
   };
   let proximo=1, cerrando=false;
   const origenOk=o=>!op.origenes||(o?op.origenes.includes(o):!!op.permitirSinOrigen);
@@ -93,11 +106,12 @@ async function iniciarServidor(op){
       if(c.estado==='listo') enviar(c,m);
     }
   }
-  const mov=(j,salto)=>({t:'mov',id:j.id,x:j.x,y:j.y,mirando:j.mirando,salto:!!salto});
+  const r2=v=>Math.round(v*100)/100;
+  const mov=(j,salto)=>({t:'mov',id:j.id,x:r2(j.x),y:r2(j.y),mirando:j.mirando,ang:r2(j.ang||0),c:j.corre?1:0,salto:!!salto});
   /* un jugador corrido por el servidor: se le dice la verdad a él y a todos los demás */
   function corregido(j,motivo){
     const c=porJugador.get(j.id);
-    if(c) enviar(c,{t:'pos',x:j.x,y:j.y,mirando:j.mirando,e:j.epoca,motivo});
+    if(c) enviar(c,{t:'pos',x:r2(j.x),y:r2(j.y),mirando:j.mirando,ang:r2(j.ang||0),e:j.epoca,motivo});
     if(!j.oculto) avisarJugadores(mov(j,true),c);
   }
   /* el mundo cambió: quien quedó dentro de un obstáculo se mueve a la casilla libre más cercana, y todos lo saben */
@@ -196,6 +210,7 @@ async function iniciarServidor(op){
     });
   });
 
+  const NVc=()=>mo.NV.combate;
   const vencida=c=>!!(c.vence&&(op.ahora||Date.now)()>=c.vence);
   async function manejar(c,m){
     if(m.t==='ping'){ enviar(c,{t:'pong',ts:m.ts}); return; }
@@ -219,10 +234,11 @@ async function iniciarServidor(op){
       const previo=pk?personajes.obtener(pk):null;
       const j=pres.entrar(previo); c.pj=j.id; porJugador.set(j.id,c);
       if(pk){
-        try{ if(!previo) personajes.crear(pk,{nombre:j.nombre,x:j.x,y:j.y,mirando:j.mirando}); c.pk=pk; conPersonaje.add(pk); if(previo) guardarPosicion(c); }
+        try{ if(!previo) personajes.crear(pk,{nombre:j.nombre,x:j.x,y:j.y,ang:j.ang,mirando:j.mirando}); c.pk=pk; conPersonaje.add(pk); if(previo) guardarPosicion(c); }
         catch(e){ log('no se pudo guardar el personaje de '+pk+': '+e.message); c.pk=null; }       // un fallo de disco no le impide jugar: queda como temporal
       }
-      base.yo={id:j.id,nombre:j.nombre,x:j.x,y:j.y,mirando:j.mirando,e:j.epoca}; base.jugadores=pres.lista(j.id);
+      cmb.alEntrar(j,pk?personajes.obtener(pk):null);                          // atributos y equipo del personaje guardado (o los de uno nuevo)
+      base.yo=Object.assign(pres.publica(j),{e:j.epoca}); base.jugadores=pres.lista(j.id); base.enemigos=cmb.enemigos();
       if(inc){ c.seq=inc.seq; enviar(c,Object.assign(base,{seq:inc.seq,huella:inc.huella,modo:'incremental',ops:inc.ops})); }
       else { c.seq=e.seq; enviar(c,Object.assign(base,{seq:e.seq,huella:e.huella,modo:'completo',mundo:e.mundo})); }
       c.estado='listo'; vaciarCola(c);
@@ -244,10 +260,41 @@ async function iniciarServidor(op){
     }
     if(m.t==='mover'){
       if(!puede(c.rol,'jugar')) return;
-      const r=pres.mover(c.pj,m.x,m.y,m.e,undefined,!!m.c);
+      const r=m.l===1?pres.moverLibre(c.pj,m.x,m.y,m.a,m.e,undefined,!!m.c):pres.mover(c.pj,m.x,m.y,m.e,undefined,!!m.c);
       if(r.ok) avisarJugadores(mov(r.j,false),c);
-      else if(r.rechazo) enviar(c,{t:'pos',x:r.j.x,y:r.j.y,mirando:r.j.mirando,e:r.j.epoca,motivo:r.rechazo});
+      else if(r.rechazo) enviar(c,{t:'pos',x:r2(r.j.x),y:r2(r.j.y),mirando:r.j.mirando,ang:r2(r.j.ang||0),e:r.j.epoca,motivo:r.rechazo});
       return;
+    }
+    if(m.t==='atacar'){
+      if(!puede(c.rol,'jugar')) return;
+      if(typeof m.obj!=='string'||m.obj.length>40){ error(c,m.n,'formato','objetivo inválido'); return; }
+      const r=cmb.atacar(c.pj,m.obj);
+      if(r.rechazo) enviar(c,{t:'atq-no',obj:m.obj,motivo:r.rechazo});
+      return;
+    }
+    if(m.t==='equipar'){
+      if(!puede(c.rol,'jugar')) return;
+      const j=pres.get(c.pj); if(!j) return;
+      const pedido=(m.equipo&&typeof m.equipo==='object'&&!Array.isArray(m.equipo))?m.equipo:null;
+      if(!pedido){ error(c,m.n,'formato','equipo inválido'); return; }
+      const limpio=NVc().limpiarEquipo(pedido);
+      if(Object.keys(limpio).length!==Object.keys(pedido).length){ error(c,m.n,'invalida','hay objetos que no existen o que no van en esa ranura'); return; }
+      /* sólo lo que el personaje TIENE: sin inventario permanente (jugador temporal) no hay nada que ponerse */
+      const reg=c.pk&&personajes?personajes.obtener(c.pk):null;
+      const tiene=id=>!!(reg&&reg.inventario.some(it=>it.id===id&&it.cant>=1));
+      if(!Object.values(limpio).every(tiene)){ error(c,m.n,'permiso','no tenés ese objeto'); return; }
+      if(j.estado==='muerto'||j.estado==='atacando'){ error(c,m.n,'orden','ahora no'); return; }
+      const eq=cmb.equipar(j,limpio);
+      try{ personajes.actualizar(c.pk,{equipo:eq}); }catch(e){ log('no se pudo guardar el equipo de '+c.pk+': '+e.message); }
+      avisarJugadores({t:'eq',id:j.id,equipo:eq,arma:j.arma},c); enviar(c,{t:'eq',id:j.id,equipo:eq,arma:j.arma});
+      return;
+    }
+    if(m.t==='dar'){
+      if(!puede(c.rol,'editar')){ error(c,m.n,'permiso','sólo un administrador puede darse objetos'); return; }
+      if(typeof m.id!=='string'||!NVc().OBJETOS[m.id]){ error(c,m.n,'invalida','objeto desconocido'); return; }
+      if(!c.pk||!personajes){ error(c,m.n,'invalida','este personaje no es permanente'); return; }
+      try{ personajes.darObjeto(c.pk,m.id,1); personajes.guardar(c.pk); }catch(e){ error(c,m.n,'invalida',e.message); return; }
+      enviar(c,{t:'ok',n:m.n,objeto:m.id}); return;
     }
     if(m.t==='escena'){
       const r=pres.escena(c.pj,!!m.dentro,m.x,m.y); if(!r) return;
@@ -276,15 +323,16 @@ async function iniciarServidor(op){
     error(c,m.n,'desconocido','mensaje desconocido: '+m.t.slice(0,40));
   }
 
+  const reloj_combate=setInterval(()=>{ try{ cmb.tick(); }catch(e){ log('combate: '+e.message); } },op.combateCadaMs||100);
   const guardado=personajes?setInterval(()=>{ for(const c of clientes) guardarPosicion(c); personajes.guardarPendientes(); },op.guardadoCadaMs||15000):null;
   const latido=setInterval(()=>{ for(const c of clientes){ if(!c.vivo){ c.ws.terminate(); continue; } c.vivo=false; try{ c.ws.ping(); }catch(e){} } },op.latido||20000);
   await new Promise((ok,no)=>{ server.once('error',no); server.listen(op.puerto||0,op.host||'0.0.0.0',ok); });
   const puerto=server.address().port;
   log('servidor del mundo oficial en el puerto '+puerto+' · versión '+mo.seq()+' · semilla '+mo.NV.CONFIG.seed);
 
-  return {puerto,mundo:mo,presencia:pres,personajes,clientes:()=>clientes.size,
+  return {puerto,mundo:mo,presencia:pres,personajes,combate:cmb,clientes:()=>clientes.size,
     async cerrar(){
-      cerrando=true; clearInterval(latido); if(guardado) clearInterval(guardado);
+      cerrando=true; clearInterval(latido); clearInterval(reloj_combate); if(guardado) clearInterval(guardado);
       if(personajes){ for(const c of clientes) guardarPosicion(c); personajes.guardarPendientes(); }
       for(const c of clientes) try{ c.ws.close(1001,'el servidor se apaga'); }catch(e){}
       await new Promise(ok=>{ wss.close(()=>ok()); });
