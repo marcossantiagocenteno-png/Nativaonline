@@ -349,6 +349,7 @@ function armar(c,m){
 
 /* azar estable: la misma celda, relativa a los pies, da siempre el mismo número entre 0 y 1 (los trazos no parpadean) */
 function azar(a,b,sal){ let h=Math.imul(a+1013,73856093)^Math.imul(b+977,19349663)^Math.imul(sal,83492791); h^=h>>>13; h=Math.imul(h,1274126177); h^=h>>>16; return (h>>>0)/4294967296; }
+const KC=0.82;
 const B={W:0,H:0,zb:null,cb:null,ib:null,nb:null,cL:null,cN:null,cI:null,cC:null,g:null,col:null,borde:null,tam:''};
 /* La luz: una llave cálida del este y de arriba, un ambiente frío que viene del cielo y un contraluz que recorta la
    silueta. Los colores del cuerpo se miden contra eso, no contra un gris plano. */
@@ -450,7 +451,9 @@ function celdas(c,m,CPM,HPM,ang){
     const i=r*cols+q, cov=n/tot;
     if(cov*255<58){ g[i]=0; col[i]=0; cC[i]=0; continue; }
     /* igual que sprites.js: el color es el de lo que se tocó, atenuado por la cobertura */
-    const fa=0.80+0.20*cov, R=Math.min(255,sr/n*fa), G=Math.min(255,sg/n*fa), Bl=Math.min(255,sb/n*fa);
+    /* el pack del arquero vive en brillos medios (letra típica 'l i t ;', brillo ~0,3) y reserva `f L C 0 G` para las luces:
+       bajo todo a esa escala y aplano el color en escalones (zonas planas, como su paleta de 255 colores). */
+    const fa=(0.80+0.20*cov)*KC, Q=18, R=Math.min(255,Math.round(sr/n*fa/Q)*Q), G=Math.min(255,Math.round(sg/n*fa/Q)*Q), Bl=Math.min(255,Math.round(sb/n*fa/Q)*Q);
     col[i]=(Math.round(R)<<16)|(Math.round(G)<<8)|Math.round(Bl);
     cL[i]=(R*0.3+G*0.59+Bl*0.11)/255*(0.55+0.45*cov);
     const m=Math.hypot(mx,my,mz)/(127*n)||0;         // 1 = superficie lisa; menos = curva o quebrada
@@ -487,7 +490,7 @@ function celdas(c,m,CPM,HPM,ang){
       }
       let gl='|';
       if(Math.hypot(tx,ty)>1e-4){
-        let ang=Math.atan2(ty*pxY,tx*pxX)*180/Math.PI; ang=((ang%180)+180)%180;   // 0 = horizontal, 90 = vertical
+        let ang=Math.atan2(ty*pxY,tx*pxX)*180/Math.PI; ang+=(azar(q-cc,r-arriba,3)-0.5)*80; ang=((ang%180)+180)%180;   // 0 = horizontal, 90 = vertical; el temblor reparte / \\ | - como en el pack
         gl=(ang<22.5||ang>=157.5)?'-':ang<67.5?'/':ang<112.5?'|':'\\';
       }
       g[i]=gl.charCodeAt(0);
