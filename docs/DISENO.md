@@ -2140,3 +2140,5 @@ arquero. **Filo**: la celda que toca el vacío o a otra parte de otro color llev
 **Pliegue**: en tela, rayas periódicas (~3,5 celdas, con ondulación) a lo largo de la caída (`|l|i|tt|`); en pelo, mechones
 muy juntos. **Relleno**: la letra del brillo, con variedad entre vecinas de la rampa. El color va en escalones planos y a brillo
 medio (`KC`). El azar que queda es el hash estable por celda (no parpadea).
+
+- **Vuelve el arquero por defecto (29/11).** El cuerpo por código no convenció ("no se entiende, no se ve"): el jugador vuelve a ser el arquero de Marcos, tal cual. `?motor=cuerpo` usa el cuerpo por código. Pendiente: saber con qué herramienta se hizo el arquero, para igualarla con un motor.
