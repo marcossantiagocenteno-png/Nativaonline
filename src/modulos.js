@@ -22,6 +22,7 @@ window.NV_MODULOS=[
   'juego/interfaz',
   'juego/personajes',
   'juego/cuerpo',            // el cuerpo de los personajes: muñeco, ropa por ranuras, ocho direcciones (sólo se usa con ?muneco mientras se aprueba)
+  'juego/detalle',           // la vista de detalle del personaje (tecla V): el cuerpo ampliado, con su estilo de trazo
   'juego/pasto',
   'juego/terreno',           // terreno y vegetación por sectores: configura el pasto real zona por zona (lo edita el Modo Dios)
   'juego/caminos',
@@ -61,7 +62,7 @@ window.NV_MODULOS_SERVIDOR=[
   'juego/cuevas','juego/umbrales','juego/aguas','juego/puente-motores','juego/topes','juego/bocacueva'
 ];
 window.NV_MODULOS_SOLO_CLIENTE=[
-  'motor/fluidez','motor/pincel','motor/lienzo','arte/myrella','motor/sprites','juego/interfaz','juego/personajes','juego/cuerpo','juego/pasto',
+  'motor/fluidez','motor/pincel','motor/lienzo','arte/myrella','motor/sprites','juego/interfaz','juego/personajes','juego/cuerpo','juego/detalle','juego/pasto',
   'juego/subescenas','juego/dibujar','juego/particulas','juego/editor','juego/editor-caminos','juego/editor-fluidez','juego/editor-aguas',
   'juego/editor-terreno','juego/creador','juego/destino','juego/portada','juego/oficial','juego/jugadores','juego/jugar'
 ];

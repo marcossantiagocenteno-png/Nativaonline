@@ -51,8 +51,8 @@ function ciclo(){
     for(let r=0;r<q.filas;r++) for(let c=0;c<q.cols;c++){
       const i=r*q.cols+c, gl=q.g[i]; if(!gl) continue;
       const v=q.col[i], R=(v>>16)&255, G=(v>>8)&255, B=v&255, X=ox+c*CW*esc, Y=oy+r*CH*esc;
-      g.fillStyle='rgb('+Math.min(255,R*0.38*1.34|0)+','+Math.min(255,G*0.38*1.34|0)+','+Math.min(255,B*0.38*1.34|0)+')'; g.fillRect(X,Y,CW*esc,CH*esc);
-      g.fillStyle='rgb('+Math.min(255,R*1.42|0)+','+Math.min(255,G*1.42|0)+','+Math.min(255,B*1.42|0)+')'; g.fillText(String.fromCharCode(gl),X+CW*esc/2,Y+CH*esc/2);
+      g.fillStyle='rgb('+(R*0.32|0)+','+(G*0.32|0)+','+(B*0.32|0)+')'; g.fillRect(X,Y,CW*esc,CH*esc);
+      g.fillStyle='rgb('+Math.min(255,R*1.6+34|0)+','+Math.min(255,G*1.6+34|0)+','+Math.min(255,B*1.6+34|0)+')'; g.fillText(String.fromCharCode(gl),X+CW*esc/2,Y+CH*esc/2);
     }
   });
   requestAnimationFrame(ciclo);

@@ -2104,3 +2104,15 @@ servidor para que los demás jugadores vean el equipo, y elegir/guardar el aspec
 **Cómo se ve hoy.** Con `?muneco` en la dirección, los personajes sin arte (el jugador y los demás conectados) reciben un
 cuerpo repartido según su nombre; sin eso el juego sale exactamente como antes (la huella dorada no se movió). El laboratorio
 es `preview/cuerpo.html`. Prueba: `node pruebas/cuerpo.js`.
+
+### El estilo de trazo y la vista de detalle (29/11)
+
+- **El estilo de trazo (cambia la regla anterior "el glifo lo elige el brillo", sólo para el cuerpo).** Marcos aprobó el dibujo
+  del pack del arquero: casi la mitad de las celdas son trazos `| / \ -` que siguen la forma (bordes, pliegues, anillos
+  de brazos y piernas) y el resto son letras de relleno por brillo (`. , : ; i l t 1 f L C 0 G O`). Colores planos por
+  zona, letra = color×1,6+34, fondo = color×0,32. Vive en `celdas()` de `src/juego/cuerpo.js`; el azar de los trazos es
+  estable por celda (no parpadea). Los demás sprites siguen con la conversión por brillo de `sprites.js`.
+- **Por qué no hay "grilla fina" en el mundo.** El motor mantiene la celda en ~3 px de ancho a cualquier zoom; una grilla
+  más fina daría letras de 1–2 px. Con el zoom permitido, una persona mide unas 11 filas. El detalle se ve en la
+  **vista de detalle** (`src/juego/detalle.js`, tecla V): el mismo cuerpo con celdas de 7×14 px y 30–55 filas; ← → giran,
+  ↑ ↓ zoom, Espacio alterna reposo/andar. Es la base de la pantalla de creación de personaje.

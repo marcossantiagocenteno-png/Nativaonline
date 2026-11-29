@@ -301,3 +301,14 @@ body.conPortada #stage,body.conPortada #toast{display:none}
   #ptClaveForm.abierto,#ptMensaje{width:100%}
 }
 @media (prefers-reduced-motion:reduce){ .ptBtn{transition:none} }
+/* la vista de detalle del personaje (tecla V): negro, blanco y oro */
+#detalle{position:absolute;left:6px;top:6px;z-index:36;display:none;max-width:calc(100% - 12px);max-height:calc(100% - 12px);
+  overflow:auto;background:var(--velo);border:1px solid var(--oro);padding:6px 8px}
+#detalle.show{display:block}
+#detCab{display:flex;justify-content:space-between;align-items:center;color:var(--oro);font-size:11px;letter-spacing:1px;margin-bottom:4px}
+#detCab button{padding:0 7px;font-size:14px;line-height:1.2}
+#detCaja{border:1px solid var(--oroflojo);background:#000;text-align:center;line-height:0;padding:4px}
+#detLienzo{max-width:100%}
+#detInfo{color:var(--dim);font-size:9px;margin-top:3px}
+#detalle .fila{display:flex;gap:4px;margin-top:5px}
+#detalle .fila button,#detalle .fila select{flex:1}
