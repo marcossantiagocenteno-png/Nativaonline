@@ -1610,7 +1610,8 @@ function drawPlayer(haze){
   p.x=me.x; p.y=me.y;
   p.desdeX=NV.desdeX; p.desdeY=NV.desdeY;
   p.ultimoPaso=NV.ultimoPaso||0; p.pasoMs=NV.pasoMs||186;
-  p.andado=NV.andado||0; p.mirando=facing;
+  p.andado=NV.andado||0; p.mirando=facing; p.corriendo=!!NV.corriendo;
+  NV.jugadorP=p;                                   // los motores de personaje (acciones, vestir) lo buscan acá
   const Wc=Math.max(3,Math.round(0.55*CPM));
   const puesta=NV.dibujarPersonaje(p,haze,NV.tAmb||0,lienzoDe(Wc));
   if(!puesta) figuraRespaldo(p,haze);

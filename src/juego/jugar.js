@@ -62,6 +62,8 @@ function rumboDe(dx,dy){
 }
 
 function move(dx,dy,tIdeal){
+  /* mientras hace una acción (golpear, recoger, caída, sentada) no camina */
+  if(NV.acciones&&NV.jugadorP&&NV.acciones.actual(NV.jugadorP)) return;
   facing=rumboDe(dx,dy);
   const nx=me.x+dx,ny=me.y+dy;
   const gq=NV.sueloEn(nx,ny);
@@ -86,8 +88,8 @@ function move(dx,dy,tIdeal){
   const vis=NV.posDibujo(ahora);
   NV.desdeX=vis.x; NV.desdeY=vis.y;
   me.x=nx; me.y=ny;
-  NV.andado=(NV.andado||0)+1; NV.pasoMs=PASO_MS;
-  NV.ultimoPaso=(tIdeal&&tIdeal<=ahora&&ahora-tIdeal<PASO_MS)?tIdeal:ahora;
+  NV.andado=(NV.andado||0)+1; NV.pasoMs=pasoActual();
+  NV.ultimoPaso=(tIdeal&&tIdeal<=ahora&&ahora-tIdeal<pasoActual())?tIdeal:ahora;
   hide(); animarSuave(); drawMap(); guardar();
   if(NV.subescenas) NV.subescenas.alPisar();            // ¿se pisó un umbral? (entrar a una cueva, volver a salir)
   if(NV.jugadores) NV.jugadores.alPaso();               // modo oficial: se avisa el paso al servidor (en solitario no hace nada)
@@ -170,21 +172,23 @@ function olvidarGuardado(){ try{ localStorage.removeItem(CLAVE); }catch(e){} }
    velocidad de carrera. A esa velocidad las piernas nunca alcanzan al cuerpo y
    el personaje parece patinar. */
 const PASO_MS=186;
+/* correr (Mayús): el paso dura un 40 % menos. Es lo único del juego que cambia con la carrera; el dibujo la sigue (p.corriendo). */
+const pasoActual=()=>Math.round(PASO_MS*(NV.corriendo?0.6:1));
 let rumbo=null, marcapasos=null;
 /* El ritmo de los pasos lo marca el lazo de cuadros, no un temporizador: un setInterval llega
    tarde o junto con el siguiente, y el personaje se frena o salta. El marcapasos guarda el instante
    EXACTO en que toca cada paso y se lo pasa a move(), que lo encadena con el anterior. */
-function iniciarMarcapasos(fn){ marcapasos={fn, prox:Date.now()+PASO_MS}; }
+function iniciarMarcapasos(fn){ marcapasos={fn, prox:Date.now()+pasoActual()}; }
 function pararMarcapasos(){ marcapasos=null; }
 function avanzarPasos(ahora){
   let n=0;
   while(marcapasos && ahora>=marcapasos.prox && n<2){
     const instante=marcapasos.prox, fn=marcapasos.fn;
-    marcapasos.prox+=PASO_MS; n++;
+    marcapasos.prox+=pasoActual(); n++;
     fn(instante);
   }
   /* si se atrasó mucho (pestaña dormida, cuadro larguísimo) no da una ráfaga de pasos de golpe */
-  if(marcapasos && ahora-marcapasos.prox>PASO_MS) marcapasos.prox=ahora;
+  if(marcapasos && ahora-marcapasos.prox>pasoActual()) marcapasos.prox=ahora;
 }
 NV.pasoForzado=()=>{ if(marcapasos){ marcapasos.prox=0; avanzarPasos(Date.now()); } };   // para las pruebas
 function empezarACaminar(dx,dy){
@@ -425,6 +429,23 @@ function init(){
     if(NV.fluidez) NV.fluidez.entrada(e.timeStamp);
     if(e.key==='Escape'){ cerrarCuadro(); $('info').classList.remove('show'); return; }
     const k=e.key.toLowerCase();
+    if(k==='shift') NV.corriendo=true;
+    /* acciones del personaje de glifos (src/juego/acciones.js): F golpear · G recoger · H caerse · J recibir un golpe · K sentarse · L morir/revivir */
+    const ACC={f:'golpear',g:'recoger',h:'caer',j:'golpeado',k:'sentarse'};
+    /* vestir de prueba: U cambia la ropa · I el pelo · O la piel */
+    if(NV.arquero&&NV.jugadorP&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&(k==='u'||k==='i'||k==='o')&&!(document.getElementById('dios')&&document.getElementById('dios').classList.contains('show'))){
+      const p=NV.jugadorP, a=p.aspecto||{};
+      if(k==='u'){ const L=NV.arquero.ROPA; a.ropa=L[(L.indexOf(a.ropa||'verde')+1)%L.length]; }
+      if(k==='i'){ const L=NV.arquero.PELO; a.pelo=L[(L.indexOf(a.pelo||'negro')+1)%L.length]; }
+      if(k==='o'){ a.tono=((a.tono==null?0.5:a.tono)+0.25)%1.25; }
+      NV.arquero.vestir(p,a); requestDraw(); e.preventDefault(); return;
+    }
+    const dios=document.getElementById('dios');
+    if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!(dios&&dios.classList.contains('show'))&&NV.acciones&&NV.jugadorP&&(ACC[k]||k==='l')){
+      if(k==='l'){ if(NV.acciones.actual(NV.jugadorP)==='morir') NV.acciones.revivir(NV.jugadorP); else NV.acciones.iniciar(NV.jugadorP,'morir'); }
+      else NV.acciones.iniciar(NV.jugadorP,ACC[k]);
+      requestDraw(); e.preventDefault(); return;
+    }
     const dir={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],
                arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]}[k];
     if(dir){
@@ -445,6 +466,7 @@ function init(){
     const k=e.key.toLowerCase();
     const dir={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],
                arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]}[k];
+    if(k==='shift') NV.corriendo=false;
     if(dir) dejarDeCaminar(dir[0],dir[1]);
   });
   addEventListener('blur',()=>dejarDeCaminar());

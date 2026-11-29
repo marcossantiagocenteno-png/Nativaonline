@@ -2143,3 +2143,19 @@ medio (`KC`). El azar que queda es el hash estable por celda (no parpadea).
 
 - **Vuelve el arquero por defecto (29/11).** El cuerpo por código no convenció ("no se entiende, no se ve"): el jugador vuelve a ser el arquero de Marcos, tal cual. `?motor=cuerpo` usa el cuerpo por código. Pendiente: saber con qué herramienta se hizo el arquero, para igualarla con un motor.
 - **Packs en pila (29/11).** Marcos hace sus personajes con un generador de IA que entrega packs `ascii-sprite-v1` (ver ENGINE_SPEC). Cada personaje es una pila: `p.pack` (cuerpo, por defecto `arquero`) más `p.capas` (ropa, armas, pelo…), todos en la misma rejilla de 78×50 y con las mismas animaciones; se dibujan en orden y la celda de arriba tapa la de abajo. Alta de un pack nuevo: `python3 taller/pack2glifos.py pack.json nombre src/arte/nombre.js` y su línea en `src/modulos.js` (después de `arte/arquero`).
+
+### El aparejo de celdas: la arquera se mueve, se viste y se cae (29/11)
+
+Decisión de Marcos: el personaje tiene que verse EXACTAMENTE como su arquera (proporciones, nivel de detalle, glifos). Un muñeco
+calculado no lo logró, así que el motor trabaja sobre el arte de ella y lo dobla sin cambiarle el estilo:
+- `src/juego/aparejo.js` — operadores sobre celdas (glifo + índice de paleta): `rotar` (en píxeles; los trazos `| / \ -` se vuelven a
+  elegir según el ángulo), `cizalla` (inclinar con los pies quietos), `comprimir` (agachar/sentar), `mover`, `espejo`, y
+  `recolorear(pack,cfg)` (piel, pelo, ropa y tela por zonas de la paleta: verdes = ropa; cálidos claros = piel; cálidos oscuros = pelo/cuero).
+- `src/juego/acciones.js` — acciones como funciones del tiempo sobre los cuadros reales (idle/walk) de la dirección a la que mira:
+  `golpear` (se echa atrás, embiste, vuelve), `recoger` (se agacha e inclina), `golpeado` (empuje y destello rojo), `caer` (gira 90° acelerando,
+  rebota, queda tendida y se para), `morir` (igual pero se queda), `sentarse`/`levantarse` (alterna), `correr` (p.corriendo: ciclo más rápido, inclinación y rebote).
+- `src/juego/arquero.js` — dibuja la pila de packs con la acción y el aspecto (`NV.arquero.vestir(p,{ropa,tono,pelo})`, `NV.arquero.crear(cfg)`, `p.capas`).
+- Teclas en el juego: **Mayús** corre (el paso dura 40 % menos; es lo único que toca el movimiento), **F** golpear, **G** recoger, **H** caerse,
+  **J** recibir golpe, **K** sentarse/levantarse, **L** morir/revivir, **U** ropa, **I** pelo, **O** piel. Mientras hace una acción no camina.
+- Límites: 4 direcciones (las del pack), una sola figura (femenina); hombres/niños/otras alturas piden packs nuevos del generador (mismo formato).
+  Pruebas: `node pruebas/aparejo.js`.

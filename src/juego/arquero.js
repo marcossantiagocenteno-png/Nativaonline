@@ -8,28 +8,30 @@
   let activo=false;
   try{ const q=location.search||''; activo=!/[?&]sinmuneco(=|&|$)/.test(q)&&!/[?&]motor=cuerpo/.test(q); }catch(err){ /* Node: apagado */ }
   const ESTADO=new WeakMap();
-  const DIR={norte:'back',sur:'front',este:'right',oeste:'left'};
   const FILAS=46;                        // alto con que cuenta el nombre, en filas
 
-  function pack(n){ return NV.PACKS&&NV.PACKS[n||'arquero']; }
-  function hex(s,i){ return parseInt(s.substr(i*2,2),16); }
-
-  /* el cuadro que toca: andando, por distancia recorrida (los pies no patinan); quieto, por reloj */
-  function cuadro(pk,p,andando,P,e,ahora){
-    const dir=DIR[p.mirando]||'front';
-    if(andando){
-      const A=pk.anims['walk_'+dir], rec=(p.andado||0)-1+(P?P.tp:0), ciclo=rec/(p.zancada||5.1);
-      return {A:A,i:(((Math.floor(ciclo*A.n))%A.n)+A.n)%A.n};
-    }
-    const A=pk.anims['idle_'+dir];
-    return {A:A,i:Math.floor(ahora*A.fps+e.fase)%A.n};
+  function pack(n,p){
+    const pk=NV.PACKS&&NV.PACKS[n||'arquero']; if(!pk||!p||!p.aspecto||!NV.aparejo) return pk;
+    /* cada aspecto distinto (piel, pelo, ropa) es el mismo pack con otra paleta; se guarda para no recalcularlo */
+    const cfg=cfgDe(p.aspecto), clave=JSON.stringify(cfg);
+    pk._var=pk._var||{}; return pk._var[clave]||(pk._var[clave]=NV.aparejo.recolorear(pk,cfg));
+  }
+  /* aspecto: {ropa:'verde'|'ocre'|'azul'|'rojo'|'morado'|'blanco', tono:0 (clara)…1 (oscura), pelo:'negro'|'castano'|'rubio'} */
+  const ROPA={verde:null,ocre:{h:38,l:1.15},azul:{h:215,l:1.1},rojo:{h:2,s:2.6,l:1.05},morado:{h:285,l:1.0},blanco:{h:40,s:0.25,l:2.2}};
+  const PELO={negro:{r:46,g:34,b:32},castano:{r:84,g:58,b:40},rubio:{r:150,g:116,b:64},pelirrojo:{r:140,g:62,b:34}};
+  function cfgDe(a){
+    const c={}, t=a.tono==null?null:Math.max(0,Math.min(1,a.tono));
+    if(a.ropa&&ROPA[a.ropa]) c.ropa=ROPA[a.ropa];
+    if(t!=null) c.piel={r:Math.round(176-56*t),g:Math.round(128-56*t),b:Math.round(96-50*t)};
+    if(a.pelo&&PELO[a.pelo]) c.pelo=PELO[a.pelo];
+    return c;
   }
 
   /* Un personaje es una PILA de packs: p.pack (el cuerpo, 'arquero' si no dice) y p.capas (ropa, armas, pelo…), cada uno con
      su nombre en NV.PACKS y en el mismo formato y rejilla. Se dibujan en orden; una celda de arriba tapa la de abajo. */
   NV.dibujarPack=function(p,andando,P,bc,br,luz){
     if(!NV.put||!NV.fondoArte||!NV.packc) return false;
-    const pila=[p.pack||'arquero'].concat(p.capas||[]).map(pack).filter(Boolean);
+    const pila=[p.pack||'arquero'].concat(p.capas||[]).map(n=>pack(n,p)).filter(Boolean);
     if(!pila.length) return false;
     let e=ESTADO.get(p); if(!e){ e={fase:Math.floor(Math.random()*8)}; ESTADO.set(p,e); }
     const ahora=Date.now()/1000;
@@ -38,19 +40,24 @@
     return true;
   };
   function pintar(pk,p,andando,P,bc,br,luz,e,ahora){
-    const q=cuadro(pk,p,andando,P,e,ahora);
-    const ch=q.A.chars[q.i], co=q.A.color[q.i], pal=pk.paleta, L=luz;
-    const kr=L.r/1.34, kg=L.g/1.34, kb=L.b/1.34, c0=bc-pk.ancla[0], r0=br-pk.ancla[1];
-    for(let r=0;r<pk.rows;r++){
-      const fila=ch[r], cf=co[r];
-      for(let c=0;c<pk.cols;c++){
-        const ix=hex(cf,c); if(!ix) continue;
-        const rgb=pal[ix-1], g=fila.charCodeAt(c);
-        NV.fondoArte(c0+c,r0+r,NV.packc(rgb[0]*0.32*kr,rgb[1]*0.32*kg,rgb[2]*0.32*kb));
-        if(g!==32) NV.put(c0+c,r0+r,g,NV.packc(Math.min(255,rgb[0]*1.6+34)*kr,Math.min(255,rgb[1]*1.6+34)*kg,Math.min(255,rgb[2]*1.6+34)*kb));
+    const q=NV.acciones.cuadro(pk,p,andando,P,ahora), f=q.f, pal=pk.paleta, L=luz, tn=q.tinte, tk=q.k||0;
+    const kr=L.r/1.34, kg=L.g/1.34, kb=L.b/1.34, c0=bc-f.ac, r0=br-f.ar;
+    for(let r=0;r<f.rows;r++) for(let c=0;c<f.cols;c++){
+      const ix=f.c[r*f.cols+c]; if(!ix) continue;
+      const rgb=pal[ix-1], g=f.g[r*f.cols+c];
+      let br_=rgb[0]*0.32*kr, bg_=rgb[1]*0.32*kg, bb_=rgb[2]*0.32*kb;
+      if(tk>0){ br_+=(tn[0]*255*0.32-br_)*tk; bg_+=(tn[1]*255*0.32-bg_)*tk; bb_+=(tn[2]*255*0.32-bb_)*tk; }
+      NV.fondoArte(c0+c,r0+r,NV.packc(br_,bg_,bb_));
+      if(g!==32){
+        let fr=Math.min(255,rgb[0]*1.6+34)*kr, fg=Math.min(255,rgb[1]*1.6+34)*kg, fb=Math.min(255,rgb[2]*1.6+34)*kb;
+        if(tk>0){ fr+=(tn[0]*255-fr)*tk; fg+=(tn[1]*255-fg)*tk; fb+=(tn[2]*255-fb)*tk; }
+        NV.put(c0+c,r0+r,g,NV.packc(fr,fg,fb));
       }
     }
   }
-  NV.arquero={activo:()=>activo, activar:v=>{ activo=v!==false; },
+  /* vestir y crear: NV.arquero.vestir(p,{ropa:'azul',tono:0.4,pelo:'negro'}); p.capas=['nombreDePack',…] pone ropa/armas encima */
+  function vestir(p,a){ p.aspecto=Object.assign({},p.aspecto||{},a||{}); return p; }
+  function crear(cfg){ const p=NV.nuevoPersonaje?NV.nuevoPersonaje({arte:null,nombre:(cfg&&cfg.nombre)||'',alto:1.75}):{}; p.capas=(cfg&&cfg.capas)||[]; return vestir(p,cfg); }
+  NV.arquero={vestir:vestir,crear:crear,ROPA:Object.keys(ROPA),PELO:Object.keys(PELO),activo:()=>activo, activar:v=>{ activo=v!==false; },
               usa:p=>activo&&!p.arte&&!!pack()};
 })(window.NV);
