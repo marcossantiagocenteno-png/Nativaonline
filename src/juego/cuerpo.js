@@ -23,9 +23,11 @@ const NV=window.NV;
 
 /* La cámara mira desde un poco arriba: lo que está más cerca se ve más abajo. */
 const TILT=0.30, CT=Math.cos(TILT), ST=Math.sin(TILT);
-/* De menos a más tinta (regla 2 del diccionario), pero sólo letras de densidad: las barras y diagonales de la rampa
-   de sprites.js rayan una superficie lisa como la tela y la leen como ruido. */
-const RAMPA=' .,:;-=+*%#@';
+/* El estilo de dibujo es el del pack del arquero (docs/DISENO.md, "El estilo de trazo"): las letras de relleno salen del
+   brillo —`. , : ; i l t 1 f L C 0 G O`, de menos a más— y cerca de la mitad de las celdas son TRAZOS (`| / \ -`) que
+   siguen la forma: bordes, pliegues y anillos alrededor de los miembros. */
+const RAMPA_BRILLO=[[0.09,'.'],[0.11,','],[0.15,':'],[0.20,';'],[0.26,'i'],[0.32,'l'],[0.37,'t'],[0.43,'1'],
+                    [0.50,'f'],[0.58,'L'],[0.65,'C'],[0.73,'0'],[0.79,'G'],[0.82,'O']];
 /* La luz de la figura en el espacio de la cámara: del este y de arriba, como la
    sombra que se estira al oeste. */
 const LUZ=(()=>{ const x=0.55,y=0.70,z=0.45,n=Math.hypot(x,y,z); return [x/n,y/n,z/n]; })();
@@ -45,9 +47,9 @@ const SEXOS=['mujer','hombre'];
 
 /* El tono de piel va de cobre claro a cobre oscuro; el pelo, de negro a
    castaño muy oscuro. Siempre dentro de lo propio de las nativas. */
-const PIEL_A=[198,130,86], PIEL_B=[134,80,52];
-const PELO_A=[22,18,21],   PELO_B=[54,37,29];
-const TUNICA=[236,232,218], CORDON=[158,128,92], OJO=[24,17,15];
+const PIEL_A=[178,122,82], PIEL_B=[136,90,60];
+const PELO_A=[46,36,34],   PELO_B=[82,60,46];
+const TUNICA=[219,214,191], CORDON=[150,120,84], OJO=[26,19,17];
 const mezcla=(A,B,t)=>[A[0]+(B[0]-A[0])*t, A[1]+(B[1]-A[1])*t, A[2]+(B[2]-A[2])*t];
 
 const limitar=(v,a,b)=>v<a?a:v>b?b:v;
@@ -92,7 +94,7 @@ const PRENDAS={
 
 let LISTA=[], NL=0, K=1, CF=1, SF=0;   // por cuadro: volúmenes, escala (m), giro de la cámara
 const pool=[];
-function nuevoVol(){ return {cx:0,cy:0,cz:0,qxx:0,qyy:0,qzz:0,qxy:0,qxz:0,qyz:0,rm:0,r:0,g:0,b:0,sesgo:0,c2:null,lo:-9,hi:9,ray:0,amp:0,fase:0,spec:0,dureza:20}; }
+function nuevoVol(){ return {cx:0,cy:0,cz:0,qxx:0,qyy:0,qzz:0,qxy:0,qxz:0,qyz:0,rm:0,r:0,g:0,b:0,sesgo:0,c2:null,lo:-9,hi:9,ray:0,amp:0,fase:0,spec:0,dureza:20,ax:0,ay:1,az:0}; }
 /* opciones de un volumen: c2 = segundo color, que se usa por debajo de lo (o por encima de hi), medidos en fracción
    de su alto; ray/amp = rayas finas (mechones, hilos) que se mueven con el volumen */
 function opciones(v,o,ryK){
@@ -115,7 +117,7 @@ function E(cx,cy,cz,rx,ry,rz,psi,col,sesgo,o){
   const c=Math.cos(psi||0), s=Math.sin(psi||0), v=vol();
   aCamara(cx*K,cy*K,cz*K,tmp); v.cx=tmp[0]; v.cy=tmp[1]; v.cz=tmp[2];
   const wx=1/(rx*K*rx*K), wy=1/(ry*K*ry*K), wz=1/(rz*K*rz*K);
-  aCamara(c,0,-s,tmpA); aCamara(0,1,0,tmpB); aCamara(s,0,c,tmpC);
+  aCamara(c,0,-s,tmpA); aCamara(0,1,0,tmpB); aCamara(s,0,c,tmpC); v.ax=tmpB[0]; v.ay=tmpB[1]; v.az=tmpB[2];
   v.qxx=wx*tmpA[0]*tmpA[0]+wy*tmpB[0]*tmpB[0]+wz*tmpC[0]*tmpC[0];
   v.qyy=wx*tmpA[1]*tmpA[1]+wy*tmpB[1]*tmpB[1]+wz*tmpC[1]*tmpC[1];
   v.qzz=wx*tmpA[2]*tmpA[2]+wy*tmpB[2]*tmpB[2]+wz*tmpC[2]*tmpC[2];
@@ -130,7 +132,7 @@ function S(x0,y0,z0,x1,y1,z1,r,col,sesgo,ext,o){
   ux/=L; uy/=L; uz/=L;
   const rl=L/2+r*(ext==null?0.55:ext), v=vol();
   aCamara((x0+x1)/2*K,(y0+y1)/2*K,(z0+z1)/2*K,tmp); v.cx=tmp[0]; v.cy=tmp[1]; v.cz=tmp[2];
-  aCamara(ux,uy,uz,tmpA);
+  aCamara(ux,uy,uz,tmpA); v.ax=tmpA[0]; v.ay=tmpA[1]; v.az=tmpA[2];
   const wl=1/(rl*K*rl*K), ws=1/(r*K*r*K), d=wl-ws;
   v.qxx=ws+d*tmpA[0]*tmpA[0]; v.qyy=ws+d*tmpA[1]*tmpA[1]; v.qzz=ws+d*tmpA[2]*tmpA[2];
   v.qxy=d*tmpA[0]*tmpA[1]; v.qxz=d*tmpA[0]*tmpA[2]; v.qyz=d*tmpA[1]*tmpA[2];
@@ -142,7 +144,7 @@ const rotZ=(x,z,psi)=>-x*Math.sin(psi)+z*Math.cos(psi);
 
 /* Arma los volúmenes del cuerpo c en la pose pedida.
    m: {t (s), mov (0 reposo … 1 andando), ciclo (zancadas enteras), sem (fase propia)} */
-const ESCLERA=[226,214,200], BLANCO=[255,252,246], RIBETE=[200,168,116], SANDALIA=[92,62,40], SANDALIA2=[128,92,58], LABIO=[150,84,70], CEJA_K=0.9;
+const ESCLERA=[214,204,190], BLANCO=[238,234,224], RIBETE=[186,148,96], SANDALIA=[92,62,40], SANDALIA2=[128,92,58], LABIO=[150,84,70], CEJA_K=0.9;
 function armar(c,m){
   NL=0;
   const A=EDADES[c.edad], cm=COMPLEXIONES[c.complexion], mujer=c.sexo==='mujer';
@@ -345,7 +347,9 @@ function armar(c,m){
 
 /* ───────── de volúmenes a celdas ───────── */
 
-const B={W:0,H:0,zb:null,cb:null,g:null,col:null,borde:null,tam:''};
+/* azar estable: la misma celda, relativa a los pies, da siempre el mismo número entre 0 y 1 (los trazos no parpadean) */
+function azar(a,b,sal){ let h=Math.imul(a+1013,73856093)^Math.imul(b+977,19349663)^Math.imul(sal,83492791); h^=h>>>13; h=Math.imul(h,1274126177); h^=h>>>16; return (h>>>0)/4294967296; }
+const B={W:0,H:0,zb:null,cb:null,ib:null,nb:null,cL:null,cN:null,cI:null,cC:null,g:null,col:null,borde:null,tam:''};
 /* La luz: una llave cálida del este y de arriba, un ambiente frío que viene del cielo y un contraluz que recorta la
    silueta. Los colores del cuerpo se miden contra eso, no contra un gris plano. */
 const CALIDA=[1.00,0.95,0.84], FRIA=[0.80,0.89,1.00];
@@ -365,6 +369,8 @@ function celdas(c,m,CPM,HPM,ang){
   if(B.tam!==tam){
     B.tam=tam; B.W=cols; B.H=filas;
     B.zb=new Float32Array(cols*SSX*filas*SSY); B.cb=new Float32Array(cols*SSX*filas*SSY*3);
+    B.ib=new Uint8Array(cols*SSX*filas*SSY); B.nb=new Int8Array(cols*SSX*filas*SSY*3);
+    B.cL=new Float32Array(cols*filas); B.cN=new Float32Array(cols*filas*3); B.cI=new Uint8Array(cols*filas); B.cC=new Float32Array(cols*filas);
     B.g=new Uint16Array(cols*filas); B.col=new Int32Array(cols*filas); B.borde=new Uint8Array(cols*filas);
   }
   const zb=B.zb, cb=B.cb, SW=cols*SSX, SH=filas*SSY;
@@ -392,14 +398,14 @@ function celdas(c,m,CPM,HPM,ang){
         const borde=Math.pow(1-(uz>0?uz:0),3)*Math.max(0,ux*0.80+uy*0.55);  // contraluz: sólo en el filo que mira a la luz
         let R=v.r, G=v.g, Bq=v.b;
         if(v.c2){ const q=dy/v.rm; if(q<v.lo||q>v.hi){ R=v.c2[0]; G=v.c2[1]; Bq=v.c2[2]; } }
-        let amb=0.52+0.22*cielo, key=0.66;
+        let amb=0.50+0.16*cielo, key=0.60;
         if(v.amp){ const f=1+v.amp*Math.sin(dx*v.ray+v.fase); amb*=f; key*=f; }
         let brillo=0;
         if(v.spec){ const hh=ux*MEDIO[0]+uy*MEDIO[1]+uz*MEDIO[2]; if(hh>0) brillo=v.spec*Math.pow(hh,v.dureza)*255; }
-        const o=idx*3;
-        cb[o]=R*(amb*FRIA[0]+key*dif*CALIDA[0])+borde*34+brillo;
-        cb[o+1]=G*(amb*FRIA[1]+key*dif*CALIDA[1])+borde*40+brillo;
-        cb[o+2]=Bq*(amb*FRIA[2]+key*dif*CALIDA[2])+borde*52+brillo;
+        const o=idx*3; B.ib[idx]=i+1; B.nb[o]=Math.round(ux*127); B.nb[o+1]=Math.round(uy*127); B.nb[o+2]=Math.round(uz*127);
+        cb[o]=R*(amb*FRIA[0]+key*dif*CALIDA[0])+borde*22+brillo*0.6;
+        cb[o+1]=G*(amb*FRIA[1]+key*dif*CALIDA[1])+borde*26+brillo*0.6;
+        cb[o+2]=Bq*(amb*FRIA[2]+key*dif*CALIDA[2])+borde*34+brillo*0.6;
       }
     }
   }
@@ -426,25 +432,67 @@ function celdas(c,m,CPM,HPM,ang){
       cb[o]*=f; cb[o+1]*=f; cb[o+2]*=f;
     }
   }
-  /* cada celda: lo que cubren sus muestras y el color de las que tocó */
-  const g=B.g, col=B.col, borde=B.borde, nR=RAMPA.length-1, tot=SSX*SSY;
+  /* cada celda: lo que cubren sus muestras, el color de las que tocó, hacia dónde mira su superficie y de qué volumen es */
+  const g=B.g, col=B.col, borde=B.borde, tot=SSX*SSY, cL=B.cL, cN=B.cN, cI=B.cI, cC=B.cC;
   for(let r=0;r<filas;r++) for(let q=0;q<cols;q++){
-    let n=0, sr=0, sg=0, sb=0;
+    let n=0, sr=0, sg=0, sb=0, mx=0, my=0, mz=0, zmax=-1e9, id=0;
     for(let b=0;b<SSY;b++){
       const base=((r*SSY+b)*SW+q*SSX);
       for(let a=0;a<SSX;a++){
         const idx=base+a;
-        if(zb[idx]>-1e8){ n++; sr+=cb[idx*3]; sg+=cb[idx*3+1]; sb+=cb[idx*3+2]; }
+        if(zb[idx]>-1e8){
+          n++; sr+=cb[idx*3]; sg+=cb[idx*3+1]; sb+=cb[idx*3+2];
+          mx+=B.nb[idx*3]; my+=B.nb[idx*3+1]; mz+=B.nb[idx*3+2];
+          if(zb[idx]>zmax){ zmax=zb[idx]; id=B.ib[idx]; }
+        }
       }
     }
     const i=r*cols+q, cov=n/tot;
-    if(cov*255<58){ g[i]=0; col[i]=0; continue; }
-    /* igual que sprites.js: el color es el de lo que se tocó, atenuado por la cobertura; el glifo lo elige el brillo */
+    if(cov*255<58){ g[i]=0; col[i]=0; cC[i]=0; continue; }
+    /* igual que sprites.js: el color es el de lo que se tocó, atenuado por la cobertura */
     const fa=0.80+0.20*cov, R=Math.min(255,sr/n*fa), G=Math.min(255,sg/n*fa), Bl=Math.min(255,sb/n*fa);
-    const lum=(R*0.3+G*0.59+Bl*0.11)/255;
-    const tt=Math.pow(lum*(0.45+0.55*cov),0.78);
-    g[i]=RAMPA.charCodeAt(Math.min(nR,(tt*RAMPA.length)|0))||32;
     col[i]=(Math.round(R)<<16)|(Math.round(G)<<8)|Math.round(Bl);
+    cL[i]=(R*0.3+G*0.59+Bl*0.11)/255*(0.55+0.45*cov);
+    const m=Math.hypot(mx,my,mz)/(127*n)||0;         // 1 = superficie lisa; menos = curva o quebrada
+    cN[i*3]=mx/(127*n); cN[i*3+1]=my/(127*n); cN[i*3+2]=mz/(127*n); cI[i]=id; cC[i]=cov+(1-m)*0.001;
+  }
+  /* la letra: casi la mitad de las celdas son trazos que siguen la forma; el resto, la letra de su brillo */
+  const pxX=CPM*7, pxY=KY*14;                       // píxeles por metro de ancho y de alto: la celda es el doble de alta
+  for(let r=0;r<filas;r++) for(let q=0;q<cols;q++){
+    const i=r*cols+q;
+    if(!cC[i]){ g[i]=0; continue; }
+    const cov=Math.min(1,cC[i]), L=cL[i];
+    let cont=0;
+    for(let d=0;d<4;d++){
+      const rr=r+(d===2?-1:d===3?1:0), qq=q+(d===0?-1:d===1?1:0);
+      if(rr<0||qq<0||rr>=filas||qq>=cols||!cC[rr*cols+qq]) continue;
+      const dl=Math.abs(cL[rr*cols+qq]-L); if(dl>cont) cont=dl;
+    }
+    const nx=cN[i*3], ny=cN[i*3+1], nz=cN[i*3+2], liso=Math.min(1,Math.hypot(nx,ny,nz));
+    const filo=cov<0.9?1:0;
+    const prob=Math.min(0.90,Math.max(0.05,0.26+1.6*cont+1.1*(1-liso)+0.25*filo));
+    const h1=azar(q-cc,r-arriba,1);
+    if(h1<prob){
+      const v=pool[cI[i]-1];
+      let tx, ty;                                    // dirección del trazo en la pantalla (x derecha, y arriba)
+      const nl=Math.hypot(nx,ny,nz)||1, ux=nx/nl, uy=ny/nl, uz=nz/nl;
+      if(azar(q-cc,r-arriba,2)<0.55){                // a lo largo del miembro: la veta, el pliegue
+        const dp=v.ax*ux+v.ay*uy+v.az*uz;
+        tx=v.ax-dp*ux; ty=v.ay-dp*uy;
+      } else {                                       // alrededor del miembro: el anillo
+        tx=uy*v.az-uz*v.ay; ty=uz*v.ax-ux*v.az;
+      }
+      let gl='|';
+      if(Math.hypot(tx,ty)>1e-4){
+        let ang=Math.atan2(ty*pxY,tx*pxX)*180/Math.PI; ang=((ang%180)+180)%180;   // 0 = horizontal, 90 = vertical
+        gl=(ang<22.5||ang>=157.5)?'-':ang<67.5?'/':ang<112.5?'|':'\\';
+      }
+      g[i]=gl.charCodeAt(0);
+    } else {
+      let mejor=RAMPA_BRILLO[0], dm=9;
+      for(const e of RAMPA_BRILLO){ const dd=Math.abs(e[0]-L); if(dd<dm){ dm=dd; mejor=e; } }
+      g[i]=mejor[1].charCodeAt(0);
+    }
   }
   /* el contorno: celdas vacías que tocan una dibujada, para despegar la silueta */
   for(let r=0;r<filas;r++) for(let q=0;q<cols;q++){
@@ -490,9 +538,11 @@ NV.dibujarCuerpo=function(p,andando,P,bc,br,luz){
     const i=r*cel.cols+c, g=cel.g[i];
     if(!g){ if(cel.borde[i]) NV.put(c0+c,r0+r,32,0); continue; }
     const v=cel.col[i];
-    const rr=((v>>16)&255)*L.r, gg=((v>>8)&255)*L.g, bb=(v&255)*L.b;
-    NV.fondoArte(c0+c,r0+r,NV.packc(rr*0.38,gg*0.38,bb*0.38));
-    NV.put(c0+c,r0+r,g,NV.packc(rr*1.06,gg*1.06,bb*1.06));
+    /* la regla del pack: letra = color*1,6+34, fondo = color*0,32, y luego la luz. La luz del personaje ya trae la ganancia
+       de 1,34 que compensa el arte oscuro; este arte viene con sus colores neutros, así que se la quito. */
+    const kr=L.r/1.34, kg=L.g/1.34, kb=L.b/1.34, R0=(v>>16)&255, G0=(v>>8)&255, B0=v&255;
+    NV.fondoArte(c0+c,r0+r,NV.packc(R0*0.32*kr,G0*0.32*kg,B0*0.32*kb));
+    NV.put(c0+c,r0+r,g,NV.packc(Math.min(255,R0*1.6+34)*kr,Math.min(255,G0*1.6+34)*kg,Math.min(255,B0*1.6+34)*kb));
   }
   return true;
 };
