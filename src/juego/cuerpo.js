@@ -471,34 +471,46 @@ function celdas(c,m,CPM,HPM,ang){
       if(rr<0||qq<0||rr>=filas||qq>=cols||!cC[rr*cols+qq]) continue;
       const dl=Math.abs(cL[rr*cols+qq]-L); if(dl>cont) cont=dl;
     }
-    const nx=cN[i*3], ny=cN[i*3+1], nz=cN[i*3+2], liso=Math.min(1,Math.hypot(nx,ny,nz));
-    const filo=cov<0.9?1:0;
-    /* con pocas filas los trazos se comen la figura (una columna de barras): ahí mandan la silueta y los rellenos, y los trazos
-       sólo marcan lo que de verdad cambia (bordes y quiebres). De 30 filas para arriba rige el estilo completo. */
-    const pocas=Math.min(1,Math.max(0,(30-filas)/14));
-    const prob=Math.min(0.90,Math.max(0.04,(0.26-0.20*pocas)+(1.6-0.7*pocas)*cont+(1.1-0.6*pocas)*(1-liso)+0.25*filo));
-    const h1=azar(q-cc,r-arriba,1);
-    if(h1<prob){
-      const v=pool[cI[i]-1];
-      let tx, ty;                                    // dirección del trazo en la pantalla (x derecha, y arriba)
-      const nl=Math.hypot(nx,ny,nz)||1, ux=nx/nl, uy=ny/nl, uz=nz/nl;
-      if(azar(q-cc,r-arriba,2)<0.55){                // a lo largo del miembro: la veta, el pliegue
-        const dp=v.ax*ux+v.ay*uy+v.az*uz;
-        tx=v.ax-dp*ux; ty=v.ay-dp*uy;
-      } else {                                       // alrededor del miembro: el anillo
-        tx=uy*v.az-uz*v.ay; ty=uz*v.ax-ux*v.az;
-      }
-      let gl='|';
-      if(Math.hypot(tx,ty)>1e-4){
-        let ang=Math.atan2(ty*pxY,tx*pxX)*180/Math.PI; ang+=(azar(q-cc,r-arriba,3)-0.5)*80; ang=((ang%180)+180)%180;   // 0 = horizontal, 90 = vertical; el temblor reparte / \\ | - como en el pack
-        gl=(ang<22.5||ang>=157.5)?'-':ang<67.5?'/':ang<112.5?'|':'\\';
-      }
-      g[i]=gl.charCodeAt(0);
-    } else {
-      let mejor=RAMPA_BRILLO[0], dm=9;
-      for(const e of RAMPA_BRILLO){ const dd=Math.abs(e[0]-L); if(dd<dm){ dm=dd; mejor=e; } }
-      g[i]=mejor[1].charCodeAt(0);
+    /* El pintor de trazo: tres reglas, en este orden, y ninguna es azar.
+       1. FILO: la celda toca el vacío o a otra parte de otro color → trazo a lo largo del borde (el contorno del artista).
+       2. PLIEGUE: en tela, rayas periódicas a lo largo de la caída (`|l|i|tt|`); en pelo, mechones muy juntos.
+       3. RELLENO: la letra de su brillo, con un poco de variedad entre vecinas de la rampa. */
+    const v=pool[cI[i]-1];
+    const lg=(vx,vy)=>{                              // trazo para un vector en PÍXELES (y hacia abajo)
+      if(Math.hypot(vx,vy)<1e-6) return '|';
+      let a=Math.atan2(-vy,vx)*180/Math.PI; a=((a%180)+180)%180;
+      return (a<22.5||a>=157.5)?'-':a<67.5?'/':a<112.5?'|':'\\';
+    };
+    const mismo=(rr,qq)=>{                           // ¿la vecina es de lo mismo? (misma pieza o color parecido)
+      if(rr<0||qq<0||rr>=filas||qq>=cols||!cC[rr*cols+qq]) return 0;
+      const w=pool[cI[rr*cols+qq]-1];
+      return (cI[rr*cols+qq]===cI[i]||Math.abs(w.r-v.r)+Math.abs(w.g-v.g)+Math.abs(w.b-v.b)<60)?1:0;
+    };
+    let gx=0, gy=0, borde1=0;
+    for(let dr=-1;dr<=1;dr++) for(let dq=-1;dq<=1;dq++){
+      if(!dr&&!dq) continue;
+      const m=mismo(r+dr,q+dq), w=(dr&&dq)?1:2;
+      gx+=dq*m*w; gy+=dr*m*w; if(!m&&(!dr||!dq)) borde1=1;
     }
+    let gl=0;
+    if(borde1&&azar(q-cc,r-arriba,1)<0.88){
+      gl=lg(-gy/14,gx/7).charCodeAt(0);              // el borde: perpendicular al gradiente de "lo mismo"
+    } else if(v.ray>0){
+      const dxc=q+0.5-(cc+v.cx*CPM), dyc=r+0.5-(arriba-v.cy*KY);
+      let ax=v.ax*CPM, ay=-v.ay*KY; const al=Math.hypot(ax,ay)||1; ax/=al; ay/=al;
+      const peloK=v.ray*K>300;                       // mechones (≥300) o pliegues de tela
+      const per=peloK?2.1:3.5, s0=-dxc*ay+dyc*ax, along=dxc*ax+dyc*ay;
+      const ph=s0/per+(peloK?0:0.55*Math.sin(along*0.30+v.fase*4+(cI[i]*1.7)));
+      const f=ph-Math.floor(ph);
+      if(f<(peloK?0.55:0.30)) gl=lg(ax*7,ay*14).charCodeAt(0);
+    }
+    if(!gl){
+      /* relleno: letra por brillo; la tela en sombra baja a `: ;` y la luz sube a `f L C 0` */
+      let k=0, dm=9; for(let e=0;e<RAMPA_BRILLO.length;e++){ const dd=Math.abs(RAMPA_BRILLO[e][0]-L); if(dd<dm){ dm=dd; k=e; } }
+      const h=azar(q-cc,r-arriba,2); k+=h<0.22?-1:h>0.78?1:0;
+      k=Math.max(0,Math.min(RAMPA_BRILLO.length-1,k)); gl=RAMPA_BRILLO[k][1].charCodeAt(0);
+    }
+    g[i]=gl;
   }
   /* el contorno: celdas vacías que tocan una dibujada, para despegar la silueta */
   for(let r=0;r<filas;r++) for(let q=0;q<cols;q++){

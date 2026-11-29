@@ -2,11 +2,11 @@
    Los glifos y colores vienen del artista (src/arte/arquero.js, hecho con taller/pack2glifos.py) y no se reconvierten por
    brillo: una celda del pack es una celda del mundo. Es el aspecto por defecto del jugador mientras no haya más arte.
    Regla de color del pack: letra = color*1,6+34, fondo = color*0,32, y luego la luz del personaje.
-   Direcciones: el pack trae cuatro (frente, espalda, izquierda, derecha). Con ?motor=cuerpo se usa el cuerpo por código;
-   con ?sinmuneco ninguno de los dos. */
+   Direcciones: el pack trae cuatro (frente, espalda, izquierda, derecha). Sólo se usa con ?motor=arquero (de referencia
+   para comparar); el aspecto por defecto es el cuerpo por código, que apunta a este estilo. */
 (function(NV){
   let activo=false;
-  try{ const q=location.search||''; activo=!/[?&]sinmuneco(=|&|$)/.test(q)&&!/[?&]motor=cuerpo/.test(q); }catch(err){ /* Node: apagado */ }
+  try{ activo=/[?&]motor=arquero(&|$)/.test(location.search||''); }catch(err){ /* Node: apagado */ }
   const ESTADO=new WeakMap();
   const DIR={norte:'back',sur:'front',este:'right',oeste:'left'};
   const FILAS=46;                        // alto con que cuenta el nombre, en filas

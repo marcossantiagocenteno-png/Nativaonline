@@ -2130,5 +2130,13 @@ jugador (todo personaje sin `arte`) se dibuja con **sus glifos tal cual**: `tall
 1 celda del pack = 1 celda del mundo (43 filas de alto), con su regla de color (letra = c×1,6+34, fondo = c×0,32) y la luz del
 personaje. Cuatro direcciones (frente, espalda, izquierda, derecha); andar por distancia recorrida, reposo por reloj.
 **Esto sí cambia la regla de "el glifo lo elige el brillo", sólo para este pack.** Prueba: `node pruebas/arquero.js`.
-- `?motor=cuerpo` usa el cuerpo por código (`src/juego/cuerpo.js`); `?sinmuneco` apaga los dos.
+- Marcos pidió después un MOTOR que llegue a ese estilo, así que el arquero queda sólo de referencia (`?motor=arquero`); por defecto vuelve el cuerpo por código (`src/juego/cuerpo.js`); `?sinmuneco` apaga los dos.
 - El cuerpo por código queda como base para ropa por capas, edades y sexo; el arquero no tiene capas ni ocho direcciones.
+
+### El pintor de trazo (29/11)
+
+`celdas()` de `cuerpo.js` ya no elige trazos por azar: aplica tres reglas, en orden, copiadas de cómo está hecho el pack del
+arquero. **Filo**: la celda que toca el vacío o a otra parte de otro color lleva un trazo a lo largo del borde (el contorno).
+**Pliegue**: en tela, rayas periódicas (~3,5 celdas, con ondulación) a lo largo de la caída (`|l|i|tt|`); en pelo, mechones
+muy juntos. **Relleno**: la letra del brillo, con variedad entre vecinas de la rampa. El color va en escalones planos y a brillo
+medio (`KC`). El azar que queda es el hash estable por celda (no parpadea).
