@@ -2121,3 +2121,14 @@ es `preview/cuerpo.html`. Prueba: `node pruebas/cuerpo.js`.
   son los de siempre. El nombre sube con él.
 - **Encendido en la rama (29/11).** En `personajes-motor` el navegador carga el cuerpo para todo personaje sin arte (el jugador);
   `?sinmuneco` lo apaga. En Node queda apagado: la huella dorada no cambia. En `main` sigue sin existir.
+
+### El arquero de Marcos como aspecto del jugador (29/11)
+
+Marcos prefirió su pack `archer_sprites.json` al cuerpo por código: no logré igualar su limpieza con un muñeco 3D. Ahora el
+jugador (todo personaje sin `arte`) se dibuja con **sus glifos tal cual**: `taller/pack2glifos.py` convierte el pack a
+`src/arte/arquero.js` (glifos y colores del artista, sin reconvertir por brillo) y `src/juego/arquero.js` los pone celda a celda,
+1 celda del pack = 1 celda del mundo (43 filas de alto), con su regla de color (letra = c×1,6+34, fondo = c×0,32) y la luz del
+personaje. Cuatro direcciones (frente, espalda, izquierda, derecha); andar por distancia recorrida, reposo por reloj.
+**Esto sí cambia la regla de "el glifo lo elige el brillo", sólo para este pack.** Prueba: `node pruebas/arquero.js`.
+- `?motor=cuerpo` usa el cuerpo por código (`src/juego/cuerpo.js`); `?sinmuneco` apaga los dos.
+- El cuerpo por código queda como base para ropa por capas, edades y sexo; el arquero no tiene capas ni ocho direcciones.

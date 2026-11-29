@@ -18,9 +18,11 @@ window.NV_MODULOS=[
   'motor/pincel',            // el pintor por GPU del tablero (apagado salvo ?pincel=gl hasta que se apruebe)
   'motor/lienzo',
   'arte/myrella',
+  'arte/arquero',            // los glifos del arquero tal cual (taller/pack2glifos.py)
   'motor/sprites',
   'juego/interfaz',
   'juego/personajes',
+  'juego/arquero',           // el pack de glifos del arquero, dibujado tal cual (aspecto por defecto del jugador)
   'juego/cuerpo',            // el cuerpo de los personajes: muñeco, ropa por ranuras, ocho direcciones (sólo se usa con ?muneco mientras se aprueba)
   'juego/detalle',           // la vista de detalle del personaje (tecla V): el cuerpo ampliado, con su estilo de trazo
   'juego/pasto',
@@ -62,7 +64,7 @@ window.NV_MODULOS_SERVIDOR=[
   'juego/cuevas','juego/umbrales','juego/aguas','juego/puente-motores','juego/topes','juego/bocacueva'
 ];
 window.NV_MODULOS_SOLO_CLIENTE=[
-  'motor/fluidez','motor/pincel','motor/lienzo','arte/myrella','motor/sprites','juego/interfaz','juego/personajes','juego/cuerpo','juego/detalle','juego/pasto',
+  'motor/fluidez','motor/pincel','motor/lienzo','arte/myrella','arte/arquero','motor/sprites','juego/interfaz','juego/personajes','juego/arquero','juego/cuerpo','juego/detalle','juego/pasto',
   'juego/subescenas','juego/dibujar','juego/particulas','juego/editor','juego/editor-caminos','juego/editor-fluidez','juego/editor-aguas',
   'juego/editor-terreno','juego/creador','juego/destino','juego/portada','juego/oficial','juego/jugadores','juego/jugar'
 ];

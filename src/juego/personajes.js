@@ -105,7 +105,8 @@ NV.dibujarPersonaje=function(p,haze,t,ctx){
   const luz=NV.luzPersonaje(p,P.x,P.y,t);
   let puesta=false;
   /* un personaje con CUERPO (src/juego/cuerpo.js) se arma y se mueve por código */
-  if(NV.cuerpo && NV.cuerpo.de(p) && NV.dibujarCuerpo) puesta=NV.dibujarCuerpo(p,andando,P,bc,br,luz);
+  if(NV.arquero && NV.arquero.usa(p) && NV.dibujarPack) puesta=NV.dibujarPack(p,andando,P,bc,br,luz);
+  else if(NV.cuerpo && NV.cuerpo.de(p) && NV.dibujarCuerpo) puesta=NV.dibujarCuerpo(p,andando,P,bc,br,luz);
   else if(p.arte && NV.dibujarArte){
     const filas=Math.max(3,Math.round(p.alto*HPM));
     const nf=NV.cuadrosUtiles(p.arte,filas,!andando);
@@ -126,7 +127,7 @@ NV.dibujarPersonaje=function(p,haze,t,ctx){
     puesta=NV.dibujarArte(p.arte,(andando?'walk_':'idle_')+dir,fase,bc,br,p.alto,haze,luz);
   }
   if(p.nombre){
-    const cn=bc-Math.floor(p.nombre.length/2), rn=br-Math.round(p.alto*HPM*(puesta&&p.cuerpo&&NV.cuerpo?NV.cuerpo.escala():1))-2;
+    const cn=bc-Math.floor(p.nombre.length/2), rn=br-(puesta&&p._filas?p._filas:Math.round(p.alto*HPM*(puesta&&p.cuerpo&&NV.cuerpo?NV.cuerpo.escala():1)))-2;
     ctx.capa(3);
     for(let i=0;i<p.nombre.length;i++) ctx.put(cn+i,rn,p.nombre.charCodeAt(i),p.color);
   }
