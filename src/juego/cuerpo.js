@@ -26,8 +26,9 @@ const TILT=0.30, CT=Math.cos(TILT), ST=Math.sin(TILT);
 /* Muestras por celda. Más muestras = bordes que se encienden de a poco al
    moverse en vez de saltar; el costo crece con el cuadrado. */
 const SSX=3, SSY=3;
-/* De menos a más tinta, igual que sprites.js (regla 2 del diccionario). */
-const RAMPA=' .,:;-=+ilt/\\|%#@';
+/* De menos a más tinta (regla 2 del diccionario), pero sólo letras de densidad: las barras y diagonales de la rampa
+   de sprites.js rayan una superficie lisa como la tela y la leen como ruido. */
+const RAMPA=' .,:;-=+*%#@';
 /* La luz de la figura en el espacio de la cámara: del este y de arriba, como la
    sombra que se estira al oeste. */
 const LUZ=(()=>{ const x=0.55,y=0.70,z=0.45,n=Math.hypot(x,y,z); return [x/n,y/n,z/n]; })();
@@ -94,7 +95,13 @@ const PRENDAS={
 
 let LISTA=[], NL=0, K=1, CF=1, SF=0;   // por cuadro: volúmenes, escala (m), giro de la cámara
 const pool=[];
-function nuevoVol(){ return {cx:0,cy:0,cz:0,qxx:0,qyy:0,qzz:0,qxy:0,qxz:0,qyz:0,rm:0,r:0,g:0,b:0,sesgo:0}; }
+function nuevoVol(){ return {cx:0,cy:0,cz:0,qxx:0,qyy:0,qzz:0,qxy:0,qxz:0,qyz:0,rm:0,r:0,g:0,b:0,sesgo:0,c2:null,lo:-9,hi:9,ray:0,amp:0}; }
+/* opciones de un volumen: c2 = segundo color, que se usa por debajo de lo (o por encima de hi), medidos en fracción
+   de su alto; ray/amp = rayas finas (mechones, hilos) que se mueven con el volumen */
+function opciones(v,o,ryK){
+  if(!o){ v.c2=null; v.ray=0; v.amp=0; return; }
+  v.c2=o.c2||null; v.lo=o.lo==null?-9:o.lo*ryK/v.rm; v.hi=o.hi==null?9:o.hi*ryK/v.rm; v.ray=o.ray||0; v.amp=o.amp||0;
+}
 
 /* de modelo a cámara: primero el giro hacia donde mira, luego la inclinación */
 function aCamara(x,y,z,o){
@@ -106,7 +113,7 @@ const tmp=[0,0,0], tmpA=[0,0,0], tmpB=[0,0,0], tmpC=[0,0,0];
 function vol(){ if(NL===pool.length) pool.push(nuevoVol()); return pool[NL++]; }
 
 /* elipsoide con medios ejes rx, ry, rz (en alturas) y giro psi sobre la vertical */
-function E(cx,cy,cz,rx,ry,rz,psi,col,sesgo){
+function E(cx,cy,cz,rx,ry,rz,psi,col,sesgo,o){
   const c=Math.cos(psi||0), s=Math.sin(psi||0), v=vol();
   aCamara(cx*K,cy*K,cz*K,tmp); v.cx=tmp[0]; v.cy=tmp[1]; v.cz=tmp[2];
   const wx=1/(rx*K*rx*K), wy=1/(ry*K*ry*K), wz=1/(rz*K*rz*K);
@@ -117,10 +124,10 @@ function E(cx,cy,cz,rx,ry,rz,psi,col,sesgo){
   v.qxy=wx*tmpA[0]*tmpA[1]+wy*tmpB[0]*tmpB[1]+wz*tmpC[0]*tmpC[1];
   v.qxz=wx*tmpA[0]*tmpA[2]+wy*tmpB[0]*tmpB[2]+wz*tmpC[0]*tmpC[2];
   v.qyz=wx*tmpA[1]*tmpA[2]+wy*tmpB[1]*tmpB[2]+wz*tmpC[1]*tmpC[2];
-  v.rm=Math.max(rx,ry,rz)*K; v.r=col[0]; v.g=col[1]; v.b=col[2]; v.sesgo=(sesgo||0)*K;
+  v.rm=Math.max(rx,ry,rz)*K; v.r=col[0]; v.g=col[1]; v.b=col[2]; v.sesgo=(sesgo||0)*K; opciones(v,o,ry*K);
 }
 /* huso entre dos puntos: miembros, mechones. r = grosor; ext = cuánto sobresale en las puntas */
-function S(x0,y0,z0,x1,y1,z1,r,col,sesgo,ext){
+function S(x0,y0,z0,x1,y1,z1,r,col,sesgo,ext,o){
   let ux=x1-x0, uy=y1-y0, uz=z1-z0; const L=Math.hypot(ux,uy,uz)||1e-6;
   ux/=L; uy/=L; uz/=L;
   const rl=L/2+r*(ext==null?0.55:ext), v=vol();
@@ -129,7 +136,7 @@ function S(x0,y0,z0,x1,y1,z1,r,col,sesgo,ext){
   const wl=1/(rl*K*rl*K), ws=1/(r*K*r*K), d=wl-ws;
   v.qxx=ws+d*tmpA[0]*tmpA[0]; v.qyy=ws+d*tmpA[1]*tmpA[1]; v.qzz=ws+d*tmpA[2]*tmpA[2];
   v.qxy=d*tmpA[0]*tmpA[1]; v.qxz=d*tmpA[0]*tmpA[2]; v.qyz=d*tmpA[1]*tmpA[2];
-  v.rm=rl*K; v.r=col[0]; v.g=col[1]; v.b=col[2]; v.sesgo=(sesgo||0)*K;
+  v.rm=rl*K; v.r=col[0]; v.g=col[1]; v.b=col[2]; v.sesgo=(sesgo||0)*K; opciones(v,o,r*K);
 }
 
 const rotX=(x,z,psi)=>x*Math.cos(psi)+z*Math.sin(psi);
@@ -137,6 +144,7 @@ const rotZ=(x,z,psi)=>-x*Math.sin(psi)+z*Math.cos(psi);
 
 /* Arma los volúmenes del cuerpo c en la pose pedida.
    m: {t (s), mov (0 reposo … 1 andando), ciclo (zancadas enteras), sem (fase propia)} */
+const RIBETE=[200,168,116], SANDALIA=[92,62,40], SANDALIA2=[128,92,58], LABIO=[150,84,70], CEJA_K=0.9;
 function armar(c,m){
   NL=0;
   const A=EDADES[c.edad], cm=COMPLEXIONES[c.complexion], mujer=c.sexo==='mujer';
@@ -145,9 +153,11 @@ function armar(c,m){
   const yHip0=pierna, yHom0=pierna+A.tronco, yCue0=yHom0+A.cuello*0.5, yCab0=yHom0+A.cuello+A.cab/2;
   const L1=(yHip0-yAnk)/2, L2=L1, brazoA=A.tronco*0.56, brazoB=A.tronco*0.52;
   const pielC=mezcla(PIEL_A,PIEL_B,c.tono), peloC=mezcla(PELO_A,PELO_B,c.pelo);
+  const pielClara=mezcla(pielC,[255,205,170],0.14), pielRoja=mezcla(pielC,[170,70,52],0.30);
   const tunC=PRENDAS[c.puesto.torso]?PRENDAS[c.puesto.torso].color:TUNICA;
   const t=m.t, mov=m.mov, sem=m.sem, th=m.ciclo*Math.PI*2;
   const quieto=1-mov;
+  const rayasPelo={ray:520/K,amp:0.13};
 
   /* ── reposo con vida: respira, cambia el peso, mira a un lado, se mece ── */
   const resp=Math.sin(t*1.7+sem);
@@ -168,11 +178,11 @@ function armar(c,m){
   const inclina=mov*0.08;                                                         // el tronco se echa hacia adelante
   const desplaza=quieto*0.012*peso;                                               // el peso pasa de una cadera a la otra
   const lag=mov*Math.sin(th-1.2)+quieto*meceX*0.6;                                 // el pelo y la tela se retrasan
+  const sacude=meceZ*0.012*quieto-mov*0.02*Math.abs(sn);                           // adelante y atrás
 
   /* ── los pies tocan el suelo: el cuerpo baja lo que haga falta ── */
   const ankY=(a,k)=>yHip0-L1*Math.cos(a)-L2*Math.cos(a-k);
   const baja=-(Math.min(ankY(pierI,rodI),ankY(pierD,rodD))-yAnk);
-  const yHip=yHip0+baja;
   const respira=resp*0.0035*quieto+Math.abs(sn)*0.004*mov;
   const hipPsi=-giroT*0.7;
 
@@ -184,75 +194,141 @@ function armar(c,m){
     o[1]=y+baja+(dy>0?respira*dy:0);
     o[2]=zz+inclina*dy;
   };
-  const P=[0,0,0], Q2=[0,0,0];
+  const P=[0,0,0], Q2=[0,0,0], R2=[0,0,0];
   const hipPt=(x,y,z,o)=>{ o[0]=rotX(x,z,hipPsi)+desplaza; o[1]=y+baja; o[2]=rotZ(x,z,hipPsi); };
 
-  /* piernas: muslo oculto bajo la túnica, pierna y pie a la vista */
+  /* ── piernas: muslo bajo la túnica; pantorrilla, tobillo, pie con sandalia ── */
   for(const lado of [1,-1]){
     const a=lado>0?pierI:pierD, k=lado>0?rodI:rodD;
     hipPt(lado*hp*0.62,yHip0,0,P);
     const kx=P[0], ky=P[1]-L1*Math.cos(a), kz=P[2]+L1*Math.sin(a);
     const ax=kx, ay=ky-L2*Math.cos(a-k), az=kz+L2*Math.sin(a-k);
-    S(P[0],P[1],P[2],kx,ky,kz,0.046*gr,pielC,0,0.4);
-    S(kx,ky,kz,ax,ay,az,0.038*gr,pielC,0,0.4);
-    E(ax,ay-0.012,az+0.034,0.030*gr,0.022,0.066,hipPsi,pielC,0);
+    const mx=kx+(ax-kx)*0.38, my=ky+(ay-ky)*0.38, mz=kz+(az-kz)*0.38;
+    S(P[0],P[1],P[2],kx,ky,kz,0.050*gr,pielC,0,0.4);
+    E(kx,ky,kz+0.005,0.036*gr,0.034,0.034,0,pielC,0.001);                        // rodilla
+    S(kx,ky-0.01,kz,mx,my,mz,0.041*gr,pielC,0,0.35);                              // pantorrilla
+    S(mx,my,mz,ax,ay,az,0.028*gr,pielC,0,0.35);                                   // caña
+    E(ax,ay,az,0.026*gr,0.026,0.026,0,pielC,0);                                   // tobillo
+    const pie=(dx,dy,dz,o)=>{ o[0]=ax+rotX(dx,dz,hipPsi); o[1]=ay+dy; o[2]=az+rotZ(dx,dz,hipPsi); };
+    pie(0,-0.021,0.040,R2); E(R2[0],R2[1],R2[2],0.036*gr,0.009,0.074,hipPsi,SANDALIA,0);       // suela
+    pie(0,-0.007,0.034,R2); E(R2[0],R2[1],R2[2],0.030*gr,0.019,0.060,hipPsi,pielC,0.001);      // empeine
+    pie(0,-0.013,0.090,R2); E(R2[0],R2[1],R2[2],0.027*gr,0.012,0.024,hipPsi,pielClara,0.001);  // dedos
+    pie(0,-0.002,0.028,R2); E(R2[0],R2[1],R2[2],0.033*gr,0.007,0.013,hipPsi,SANDALIA2,0.002);  // correa
+    pie(0,-0.004,-0.012,R2); E(R2[0],R2[1],R2[2],0.030*gr,0.010,0.010,hipPsi,SANDALIA2,0.002); // talón
   }
 
-  /* la túnica: pecho, cordón, faldón en tres vuelos y mangas cortas */
-  const yCint=yHip0+A.tronco*0.18;
+  /* ── la túnica: pecho, hombros, cuello con ribete, cordón con nudo, faldón con pliegues y mangas ── */
+  const zP=(mujer?0.050:0.056)*gr+0.010;
   tp(0,(yHip0+yHom0)/2+0.01,0,P);
-  E(P[0],P[1],P[2],sh*0.90+0.012,A.tronco*0.54,(mujer?0.050:0.056)*gr+0.010,giroT,tunC,0);
+  E(P[0],P[1],P[2],sh*0.90+0.012,A.tronco*0.54,zP,giroT,tunC,0);
+  tp(0,yHom0-0.012,0,P);
+  E(P[0],P[1],P[2],sh*0.98,0.030,zP*0.90,giroT,tunC,0);                         // hombros
+  /* escote en V con ribete, adelante, y cuello alto atrás */
+  tp(-0.040*gr,yHom0-0.006,zP*0.72,P); tp(0,yHom0-0.082,zP*0.97,Q2); tp(0.040*gr,yHom0-0.006,zP*0.72,R2);
+  S(P[0],P[1],P[2],Q2[0],Q2[1],Q2[2],0.0085,RIBETE,0.004,0.5);
+  S(R2[0],R2[1],R2[2],Q2[0],Q2[1],Q2[2],0.0085,RIBETE,0.004,0.5);
+  tp(0,yHom0+0.002,-zP*0.55,P); E(P[0],P[1],P[2],0.044*gr,0.010,0.016,giroT,RIBETE,0.004);
+  const yCint=yHip0+A.tronco*0.18;
   tp(0,yCint,0,P);
-  E(P[0],P[1],P[2],hp*1.02+0.015,0.011,(mujer?0.044:0.049)*gr+0.013,giroT,CORDON,0.002);
-  const yDob=yHip0*0.5+0.03;                         // el borde llega a la rodilla
-  const vuelos=[[yHip0-0.01,1.05,0.00],[(yHip0+yDob)/2,1.28,0.5],[yDob+0.02,1.52,1.0]];
+  E(P[0],P[1],P[2],hp*1.02+0.015,0.011,zP*0.92+0.003,giroT,CORDON,0.002);       // cordón
+  const yDob=yHip0*0.5+0.03;                                                     // el borde llega a la rodilla
+  const vuelos=[[yHip0-0.01,0.98,0.00],[yHip0-0.075,1.04,0.30],[(yHip0+yDob)/2,1.12,0.62],[yDob+0.015,1.24,1.00]];
+  let k4=0;
   for(const [vy,anchoK,cola] of vuelos){
     hipPt(0,vy,0,P);
     const bx=P[0]+(lag*0.022+meceX*0.006*quieto)*cola*cola, bz=P[2]+(meceZ*0.012*quieto-mov*0.012*Math.abs(sn))*cola*cola;
-    E(bx,P[1]+(cola>0?0:0),bz,hp*anchoK+0.016,0.062+cola*0.012,(mujer?0.058:0.052)*anchoK*gr+0.016,hipPsi,tunC,cola*0.001);
+    const ult=++k4===vuelos.length;
+    E(bx,P[1],bz,hp*anchoK+0.016,0.062+cola*0.012,(mujer?0.058:0.052)*anchoK*gr+0.016,hipPsi,tunC,cola*0.001,
+      ult?{c2:RIBETE,lo:-0.62}:null);                                            // el borde de abajo lleva ribete
   }
-  /* mangas y brazos */
+  /* pliegues: cinco por delante y cinco por detrás, de la cintura al borde */
+  for(const cara of [1,-1]) for(const f of [-0.8,-0.4,0,0.4,0.8]){
+    const wob=cara*0.5+f; hipPt(f*hp*0.85,yHip0-0.04,cara*(mujer?0.058:0.052)*gr,P);
+    hipPt(f*hp*1.22,yDob+0.03,cara*(mujer?0.070:0.064)*gr,Q2);
+    const cola=1, dx=(lag*0.022+meceX*0.006*quieto)*cola, dz=(meceZ*0.012*quieto-mov*0.012*Math.abs(sn))*cola;
+    S(P[0],P[1],P[2],Q2[0]+dx,Q2[1],Q2[2]+dz,0.007,tunC,0.003,0.2);
+  }
+  /* el nudo del cordón, a un lado, con dos cabos que cuelgan y se mecen */
+  tp(0.050*gr,yCint-0.004,zP*0.95+0.004,P);
+  E(P[0],P[1],P[2],0.014,0.014,0.012,0,CORDON,0.004);
+  S(P[0],P[1],P[2],P[0]+0.006+lag*0.016,P[1]-0.115,P[2]+0.022+sacude,0.0055,CORDON,0.004,0.6);
+  S(P[0],P[1],P[2],P[0]-0.008+lag*0.012,P[1]-0.085,P[2]+0.018+sacude,0.0055,CORDON,0.004,0.6);
+
+  /* ── brazos: manga con puño de ribete, antebrazo, mano con dedos y pulgar ── */
   for(const lado of [1,-1]){
     const b=lado>0?brazI:brazD;
     tp(lado*(sh+0.004),yHom0-0.022,0,P);
+    E(P[0],P[1],P[2],0.044*gr,0.044,0.044,0,tunC,0.002);                          // hombro
     const ex=P[0]+lado*Math.sin(abre)*brazoA, ey=P[1]-Math.cos(b)*Math.cos(abre)*brazoA, ez=P[2]+Math.sin(b)*Math.cos(abre)*brazoA;
     const f=b+codo, wx=ex+lado*Math.sin(abre)*0.5*brazoB, wy=ey-Math.cos(f)*brazoB, wz=ez+Math.sin(f)*brazoB;
-    S(P[0],P[1],P[2],ex,ey,ez,0.039*gr+0.008,tunC,0.002,0.5);              // manga
-    S(ex,ey,ez,wx,wy,wz,0.031*gr,pielC,0,0.45);                              // antebrazo
-    E(wx+lado*0.002,wy-0.013,wz+0.008,0.024,0.028,0.022,0,pielC,0);          // mano
+    S(P[0],P[1],P[2],ex,ey,ez,0.040*gr+0.008,tunC,0.002,0.45);                      // manga
+    const px=P[0]+(ex-P[0])*0.86, py=P[1]+(ey-P[1])*0.86, pz=P[2]+(ez-P[2])*0.86;
+    S(px,py,pz,ex,ey,ez,0.040*gr+0.011,RIBETE,0.003,0.2);                           // puño
+    const mx=ex+(wx-ex)*0.45, my=ey+(wy-ey)*0.45, mz=ez+(wz-ez)*0.45;
+    S(ex,ey,ez,mx,my,mz,0.032*gr,pielC,0,0.4);
+    S(mx,my,mz,wx,wy,wz,0.024*gr,pielC,0,0.4);
+    /* mano: palma, cuatro dedos juntos algo curvados, pulgar al frente */
+    let dx=wx-ex, dy=wy-ey, dz=wz-ez; const dl=Math.hypot(dx,dy,dz)||1; dx/=dl; dy/=dl; dz/=dl;
+    const hp1=(d,ox,oy,oz,o)=>{ o[0]=wx+dx*d+ox; o[1]=wy+dy*d+oy; o[2]=wz+dz*d+oz; };
+    hp1(0,0,0,0,P); hp1(0.050,0,0,0,Q2);
+    S(P[0],P[1],P[2],Q2[0],Q2[1],Q2[2],0.021*gr,pielC,0.001,0.5);                    // palma
+    hp1(0.052,0,0,0,P); hp1(0.100,-lado*0.007,0,0.014,Q2);
+    S(P[0],P[1],P[2],Q2[0],Q2[1],Q2[2],0.015*gr,pielC,0.001,0.4);                    // dedos
+    hp1(0.014,-lado*0.010,0,0.014,P); hp1(0.056,-lado*0.014,0,0.026,Q2);
+    S(P[0],P[1],P[2],Q2[0],Q2[1],Q2[2],0.0095*gr,pielClara,0.002,0.4);               // pulgar
   }
 
-  /* cuello y cabeza */
-  tp(0,yCue0,0,P); E(P[0],P[1],P[2],0.030*gr,A.cuello*0.9+0.014,0.030*gr,giroT,pielC,0);
+  /* ── cuello y cabeza: cráneo, mandíbula, orejas, nariz, cejas, ojos rasgados, boca ── */
+  tp(0,yCue0,0,P); E(P[0],P[1],P[2],0.032*gr,A.cuello*0.9+0.016,0.031*gr,giroT,pielC,0);
   tp(0,yCab0,0,Q2);
   const hx=Q2[0], hy=Q2[1], hz=Q2[2], psi=giroT+giroC;
-  const rx=A.cab*0.45, ry=A.cab*0.52, rz=A.cab*0.47;
-  E(hx,hy,hz,rx,ry,rz,psi,pielC,0);
+  const rx=A.cab*0.50, ry=A.cab*0.57, rz=A.cab*0.52;
+  E(hx,hy+ry*0.10,hz,rx,ry*0.92,rz,psi,pielC,0);                                  // cráneo
   const hpt=(dx,dy,dz,o)=>{ o[0]=hx+rotX(dx,dz,psi); o[1]=hy+dy; o[2]=hz+rotZ(dx,dz,psi); };
-  /* ojos rasgados: dos óvalos bajos y anchos, en la cara */
+  hpt(0,-ry*0.36,rz*0.10,P); E(P[0],P[1],P[2],rx*0.80,ry*0.62,rz*0.82,psi,pielC,0);   // mandíbula y mentón
+  const surf=(dx,dy)=>rz*Math.sqrt(Math.max(0.0,1-(dx*dx)/(rx*rx)-(dy*dy)/(ry*ry)));
   for(const lado of [1,-1]){
-    hpt(lado*rx*0.46,ry*0.04,rz*0.90,P);
-    E(P[0],P[1],P[2],rx*0.17,ry*0.065,rz*0.10,psi+lado*0.08,OJO,0.006);
+    hpt(lado*rx*0.98,-ry*0.05,-rz*0.05,P); E(P[0],P[1],P[2],0.011,0.026,0.015,psi,pielC,0.001);          // oreja
+    hpt(lado*rx*0.46,ry*0.04,surf(rx*0.46,ry*0.04)*0.99,P);
+    E(P[0],P[1],P[2],rx*0.19,ry*0.075,rz*0.10,psi+lado*0.10,OJO,0.006);                                    // ojo rasgado
+    hpt(lado*rx*0.46,ry*0.26,surf(rx*0.46,ry*0.26)*0.99,P);
+    E(P[0],P[1],P[2],rx*0.25,ry*0.040,rz*0.07,psi+lado*0.16,peloC,0.006);                                  // ceja
   }
-  /* el pelo: liso, entre negro y castaño muy oscuro */
-  hpt(0,ry*0.14,-rz*0.08,P);
-  E(P[0],P[1],P[2],rx*1.07,ry*0.92,rz*1.09,psi,peloC,0.004);
+  hpt(0,-ry*0.18,surf(0,-ry*0.18)*1.02,P); E(P[0],P[1],P[2],rx*0.12,ry*0.15,rz*0.14,psi,pielClara,0.005);   // nariz
+  hpt(0,-ry*0.47,surf(0,-ry*0.47)*0.98,P); E(P[0],P[1],P[2],rx*0.20,ry*0.045,rz*0.09,psi,LABIO,0.005);     // boca
+  /* el pelo: liso, entre negro y castaño muy oscuro; tapa la coronilla y deja la cara libre */
   const ancla=(dy,dz,o)=>hpt(0,dy,dz,o);
+  hpt(0,ry*0.30,-rz*0.22,P);
+  E(P[0],P[1],P[2],rx*1.07,ry*0.80,rz*1.18,psi,peloC,0.001,rayasPelo);
+  const flequillo=c.peinado!=='coleta';
+  if(flequillo){ hpt(0,ry*0.58,rz*0.55,P); E(P[0],P[1],P[2],rx*0.90,ry*0.20,rz*0.42,psi,peloC,0.002,rayasPelo); }
   if(c.peinado==='corto'){
-    hpt(0,-ry*0.15,-rz*0.55,P); E(P[0],P[1],P[2],rx*0.93,ry*0.60,rz*0.60,psi,peloC,0.003);
+    hpt(0,-ry*0.12,-rz*0.55,P); E(P[0],P[1],P[2],rx*0.95,ry*0.62,rz*0.62,psi,peloC,0.003,rayasPelo);
+    for(const lado of [1,-1]){ hpt(lado*rx*0.90,ry*0.28,rz*0.10,P); E(P[0],P[1],P[2],rx*0.16,ry*0.38,rz*0.40,psi,peloC,0.004); }
   } else if(c.peinado==='largo'){
     ancla(-ry*0.55,-rz*0.55,P);
-    E(P[0]+lag*0.028,P[1]-A.cab*0.28,P[2]+meceZ*0.012*quieto-mov*0.02*Math.abs(sn),rx*0.96,ry*1.95,rz*0.50,psi,peloC,0.003);
+    E(P[0]+lag*0.028,P[1]-A.cab*0.28,P[2]+sacude,rx*0.98,ry*1.95,rz*0.52,psi,peloC,0.003,rayasPelo);
+    for(const lado of [1,-1]){   // mechones laterales que enmarcan la cara y caen sobre el pecho
+      hpt(lado*rx*0.93,ry*0.34,rz*0.18,P); hpt(lado*rx*0.86,-ry*1.30,rz*0.12,Q2);
+      S(P[0],P[1],P[2],Q2[0]+lag*0.012,Q2[1],Q2[2]+sacude*0.5,rx*0.20,peloC,0.004,0.5,rayasPelo);
+    }
+    ancla(-ry*1.75,-rz*0.55,P);   // puntas: tres mechones que se retrasan distinto
+    for(let i=-1;i<=1;i++) S(P[0]+i*rx*0.45,P[1]+ry*0.5,P[2],P[0]+i*rx*0.45+lag*(0.036+i*0.008),P[1]-ry*0.9,P[2]+sacude*(1+i*0.3),rx*0.26,peloC,0.003,0.5,rayasPelo);
   } else if(c.peinado==='coleta'){
     ancla(ry*0.05,-rz*0.95,P); const ox=P[0], oy=P[1], oz=P[2];
-    E(ox,oy,oz-0.004,rx*0.33,ry*0.30,rz*0.28,psi,peloC,0.004);
-    S(ox,oy,oz,ox+lag*0.060,oy-A.cab*1.05,oz-0.030+meceZ*0.012*quieto-mov*0.022*Math.abs(sn),rx*0.30,peloC,0.003,0.5);
-  } else {   // trenza: cuatro tramos que se retrasan uno tras otro
+    E(ox,oy,oz-0.004,rx*0.36,ry*0.32,rz*0.30,psi,peloC,0.004);
+    E(ox,oy-ry*0.18,oz-0.004,rx*0.30,ry*0.07,rz*0.28,psi,RIBETE,0.006);                                       // la liga
+    S(ox,oy-ry*0.2,oz,ox+lag*0.060,oy-A.cab*1.15,oz-0.030+sacude,rx*0.32,peloC,0.003,0.5,rayasPelo);
+    S(ox+0.008,oy-ry*0.2,oz,ox+0.008+lag*0.075,oy-A.cab*1.00,oz-0.024+sacude*1.2,rx*0.20,peloC,0.003,0.5,rayasPelo);
+    for(const lado of [1,-1]){ hpt(lado*rx*0.92,ry*0.22,rz*0.10,P); E(P[0],P[1],P[2],rx*0.14,ry*0.36,rz*0.38,psi,peloC,0.004); }
+  } else {   // trenza: cinco tramos que se retrasan uno tras otro, con liga al final
     ancla(-ry*0.20,-rz*0.88,P); let ox=P[0], oy=P[1], oz=P[2];
-    for(let i=0;i<4;i++){
-      const nx=ox+lag*0.018*(i+1)*0.8, ny=oy-A.cab*0.27, nz=oz-0.006*(i+1)+meceZ*0.006*quieto-mov*0.006*Math.abs(sn);
-      S(ox,oy,oz,nx,ny,nz,rx*0.26-i*rx*0.025,peloC,0.003,0.7); ox=nx; oy=ny; oz=nz;
+    for(let i=0;i<5;i++){
+      const nx=ox+lag*0.016*(i+1)*0.8, ny=oy-A.cab*0.24, nz=oz-0.006*(i+1)+meceZ*0.006*quieto-mov*0.006*Math.abs(sn);
+      S(ox,oy,oz,nx,ny,nz,rx*0.27-i*rx*0.020,peloC,0.003,0.7,{ray:900/K,amp:0.18}); ox=nx; oy=ny; oz=nz;
     }
+    E(ox,oy-0.004,oz,rx*0.20,0.010,rx*0.20,0,RIBETE,0.006);
+    for(const lado of [1,-1]){ hpt(lado*rx*0.92,ry*0.22,rz*0.10,P); E(P[0],P[1],P[2],rx*0.14,ry*0.36,rz*0.38,psi,peloC,0.004); }
   }
 }
 
@@ -296,8 +372,10 @@ function celdas(c,m,CPM,HPM,ang){
         zb[idx]=z;
         const nx=v.qxx*dx+v.qxy*dy+v.qxz*w, ny=v.qxy*dx+v.qyy*dy+v.qyz*w, nz=v.qxz*dx+v.qyz*dy+v.qzz*w;
         const lam=(nx*LUZ[0]+ny*LUZ[1]+nz*LUZ[2])/(Math.hypot(nx,ny,nz)||1);
-        const s=0.54+0.60*(lam>0?lam:0), o=idx*3;
-        cb[o]=v.r*s; cb[o+1]=v.g*s; cb[o+2]=v.b*s;
+        let sh=0.54+0.60*(lam>0?lam:0), o=idx*3, R=v.r, G=v.g, Bq=v.b;
+        if(v.c2){ const q=dy/v.rm; if(q<v.lo||q>v.hi){ R=v.c2[0]; G=v.c2[1]; Bq=v.c2[2]; } }
+        if(v.amp) sh*=1+v.amp*Math.sin(dx*v.ray);
+        cb[o]=R*sh; cb[o+1]=G*sh; cb[o+2]=Bq*sh;
       }
     }
   }
