@@ -557,7 +557,7 @@ NV.dibujarCuerpo=function(p,andando,P,bc,br,luz){
 
 /* ¿Los personajes sin arte reciben un cuerpo? Sólo con ?muneco en la dirección,
    mientras Marcos lo mira; sin eso el juego sale como siempre. */
-let escala=1.6;
+let escala=3.2;
 try{ const m=/[?&]escala=([0-9.]+)/.exec(location.search||''); if(m) escala=Math.min(4,Math.max(1,+m[1])); }catch(err){ /* sin navegador */ }
 let activo=false;
 /* En el navegador está encendido (rama personajes-motor, para que Marcos lo pruebe); ?sinmuneco lo apaga. En Node (pruebas)
