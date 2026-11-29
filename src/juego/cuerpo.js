@@ -47,9 +47,9 @@ const SEXOS=['mujer','hombre'];
 
 /* El tono de piel va de cobre claro a cobre oscuro; el pelo, de negro a
    castaño muy oscuro. Siempre dentro de lo propio de las nativas. */
-const PIEL_A=[178,122,82], PIEL_B=[136,90,60];
-const PELO_A=[46,36,34],   PELO_B=[82,60,46];
-const TUNICA=[219,214,191], CORDON=[150,120,84], OJO=[26,19,17];
+const PIEL_A=[176,108,66], PIEL_B=[128,76,48];
+const PELO_A=[74,58,52],   PELO_B=[108,80,60];
+const TUNICA=[190,184,162], CORDON=[150,120,84], OJO=[26,19,17];
 const mezcla=(A,B,t)=>[A[0]+(B[0]-A[0])*t, A[1]+(B[1]-A[1])*t, A[2]+(B[2]-A[2])*t];
 
 const limitar=(v,a,b)=>v<a?a:v>b?b:v;
@@ -144,7 +144,7 @@ const rotZ=(x,z,psi)=>-x*Math.sin(psi)+z*Math.cos(psi);
 
 /* Arma los volúmenes del cuerpo c en la pose pedida.
    m: {t (s), mov (0 reposo … 1 andando), ciclo (zancadas enteras), sem (fase propia)} */
-const ESCLERA=[214,204,190], BLANCO=[238,234,224], RIBETE=[186,148,96], SANDALIA=[92,62,40], SANDALIA2=[128,92,58], LABIO=[150,84,70], CEJA_K=0.9;
+const ESCLERA=[206,196,182], BLANCO=[220,216,206], RIBETE=[186,148,96], SANDALIA=[92,62,40], SANDALIA2=[128,92,58], LABIO=[150,84,70], CEJA_K=0.9;
 function armar(c,m){
   NL=0;
   const A=EDADES[c.edad], cm=COMPLEXIONES[c.complexion], mujer=c.sexo==='mujer';
@@ -470,7 +470,10 @@ function celdas(c,m,CPM,HPM,ang){
     }
     const nx=cN[i*3], ny=cN[i*3+1], nz=cN[i*3+2], liso=Math.min(1,Math.hypot(nx,ny,nz));
     const filo=cov<0.9?1:0;
-    const prob=Math.min(0.90,Math.max(0.05,0.26+1.6*cont+1.1*(1-liso)+0.25*filo));
+    /* con pocas filas los trazos se comen la figura (una columna de barras): ahí mandan la silueta y los rellenos, y los trazos
+       sólo marcan lo que de verdad cambia (bordes y quiebres). De 30 filas para arriba rige el estilo completo. */
+    const pocas=Math.min(1,Math.max(0,(30-filas)/14));
+    const prob=Math.min(0.90,Math.max(0.04,(0.26-0.20*pocas)+(1.6-0.7*pocas)*cont+(1.1-0.6*pocas)*(1-liso)+0.25*filo));
     const h1=azar(q-cc,r-arriba,1);
     if(h1<prob){
       const v=pool[cI[i]-1];
@@ -537,7 +540,11 @@ NV.dibujarCuerpo=function(p,andando,P,bc,br,luz){
   const c0=bc-cel.cc, r0=br-cel.filaPie, L=luz;
   for(let r=0;r<cel.filas;r++) for(let c=0;c<cel.cols;c++){
     const i=r*cel.cols+c, g=cel.g[i];
-    if(!g){ if(cel.borde[i]) NV.put(c0+c,r0+r,32,0); continue; }
+    if(!g){
+      /* contorno oscuro: separa la figura del pasto ruidoso (fondo propio, sin letra) */
+      if(cel.borde[i]){ NV.fondoArte(c0+c,r0+r,NV.packc(5*L.r,7*L.g,6*L.b)); NV.put(c0+c,r0+r,32,0); }
+      continue;
+    }
     const v=cel.col[i];
     /* la regla del pack: letra = color*1,6+34, fondo = color*0,32, y luego la luz. La luz del personaje ya trae la ganancia
        de 1,34 que compensa el arte oscuro; este arte viene con sus colores neutros, así que se la quito. */
@@ -550,7 +557,7 @@ NV.dibujarCuerpo=function(p,andando,P,bc,br,luz){
 
 /* ¿Los personajes sin arte reciben un cuerpo? Sólo con ?muneco en la dirección,
    mientras Marcos lo mira; sin eso el juego sale como siempre. */
-let escala=1;
+let escala=1.6;
 try{ const m=/[?&]escala=([0-9.]+)/.exec(location.search||''); if(m) escala=Math.min(4,Math.max(1,+m[1])); }catch(err){ /* sin navegador */ }
 let activo=false;
 /* En el navegador está encendido (rama personajes-motor, para que Marcos lo pruebe); ?sinmuneco lo apaga. En Node (pruebas)

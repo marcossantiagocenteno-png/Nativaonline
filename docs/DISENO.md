@@ -2117,7 +2117,7 @@ es `preview/cuerpo.html`. Prueba: `node pruebas/cuerpo.js`.
   **vista de detalle** (`src/juego/detalle.js`, tecla V): el mismo cuerpo con celdas de 7×14 px y 30–55 filas; ← → giran,
   ↑ ↓ zoom, Espacio alterna reposo/andar. Es la base de la pantalla de creación de personaje.
 - **Escala del cuerpo en el mundo (29/11).** Con `?escala=2` el cuerpo se dibuja 2× más grande que el mundo (~25 filas en vez
-  de ~11); por defecto es 1 (Marcos no aprobó el 2×, 29/11); `?escala=1..4` lo cambia. Sólo cambia el dibujo: la huella, la colisión y el paso
+  de ~11); por defecto es 1,6 (el 2× no gustó; el 1 se veía chico); `?escala=1..4` lo cambia. Sólo cambia el dibujo: la huella, la colisión y el paso
   son los de siempre. El nombre sube con él.
 - **Encendido en la rama (29/11).** En `personajes-motor` el navegador carga el cuerpo para todo personaje sin arte (el jugador);
   `?sinmuneco` lo apaga. En Node queda apagado: la huella dorada no cambia. En `main` sigue sin existir.
