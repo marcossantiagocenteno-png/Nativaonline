@@ -55,6 +55,18 @@ const mezcla=(A,B,t)=>[A[0]+(B[0]-A[0])*t, A[1]+(B[1]-A[1])*t, A[2]+(B[2]-A[2])*
 const limitar=(v,a,b)=>v<a?a:v>b?b:v;
 const num=(v,d)=>(typeof v==='number'&&isFinite(v))?v:d;
 
+/* Ranuras de equipo: base (la túnica sencilla, siempre), torso (armadura o camisa), piernas, botas, guantes, cinturon,
+   capa, casco, mano_d (arma principal), mano_i (arma secundaria), accesorio. Lo de afuera sólo dice qué hay puesto en cada una. */
+const RANURAS=['base','torso','piernas','botas','guantes','cinturon','capa','casco','mano_d','mano_i','accesorio'];
+function ponerRanuras(p){
+  const o={base:'tunica_blanca'};
+  for(const k in (p||{})){
+    if(k==='torso'&&p[k]==='tunica_blanca'){ o.base='tunica_blanca'; continue; }   // el formato de la fase 1
+    if(RANURAS.indexOf(k)>=0) o[k]=p[k];
+  }
+  return o;
+}
+
 /* Un cuerpo es un objeto llano que el servidor podrá guardar tal cual. */
 function nuevo(cfg){
   cfg=cfg||{};
@@ -69,7 +81,7 @@ function nuevo(cfg){
     pelo:limitar(num(cfg.pelo,0.3),0,1),
     peinado:PEINADOS.indexOf(cfg.peinado)>=0?cfg.peinado:'largo',
     /* lo puesto, por ranura. La túnica blanca es la ropa base. */
-    puesto:Object.assign({torso:'tunica_blanca'},cfg.puesto||{})
+    puesto:ponerRanuras(cfg.puesto)
   };
 }
 
@@ -87,8 +99,10 @@ function deNombre(nombre){
    Una prenda declara qué ranura ocupa, qué partes del cuerpo oculta y cómo se
    arma. La túnica es la única de la fase 1; las armaduras entrarán igual. */
 const PRENDAS={
-  tunica_blanca:{ranura:'torso',nombre:'túnica blanca',color:TUNICA}
+  tunica_blanca:{ranura:'base',nombre:'túnica blanca',color:TUNICA}
 };
+/* una prenda: las de la ropa base viven acá; el resto (cascos, armaduras, armas…) en NV.equipo.CAT (src/juego/equipo.js) */
+const prenda=id=>PRENDAS[id]||(NV.equipo&&NV.equipo.CAT[id])||null;
 
 /* ───────── el muñeco: de un cuerpo y un movimiento a volúmenes ───────── */
 
@@ -104,7 +118,9 @@ function opciones(v,o,ryK){
 }
 
 /* de modelo a cámara: primero el giro hacia donde mira, luego la inclinación */
-function aCamara(x,y,z,o){
+let FI=0, FL=0;      // caída: giro de todo el cuerpo sobre los talones (hacia atrás) y cuánto se levanta para no hundirse en el suelo
+function aCamara(x,y,z,o,dir){
+  if(FI){ const cz=Math.cos(FI), sz=Math.sin(FI), z0=z*cz-y*sz; y=y*cz+z*sz+(dir?0:FL); z=z0; }
   const x1=x*CF+z*SF, z1=-x*SF+z*CF;
   o[0]=x1; o[1]=y*CT-z1*ST; o[2]=y*ST+z1*CT;
 }
@@ -117,7 +133,7 @@ function E(cx,cy,cz,rx,ry,rz,psi,col,sesgo,o){
   const c=Math.cos(psi||0), s=Math.sin(psi||0), v=vol();
   aCamara(cx*K,cy*K,cz*K,tmp); v.cx=tmp[0]; v.cy=tmp[1]; v.cz=tmp[2];
   const wx=1/(rx*K*rx*K), wy=1/(ry*K*ry*K), wz=1/(rz*K*rz*K);
-  aCamara(c,0,-s,tmpA); aCamara(0,1,0,tmpB); aCamara(s,0,c,tmpC); v.ax=tmpB[0]; v.ay=tmpB[1]; v.az=tmpB[2];
+  aCamara(c,0,-s,tmpA,1); aCamara(0,1,0,tmpB,1); aCamara(s,0,c,tmpC,1); v.ax=tmpB[0]; v.ay=tmpB[1]; v.az=tmpB[2];
   v.qxx=wx*tmpA[0]*tmpA[0]+wy*tmpB[0]*tmpB[0]+wz*tmpC[0]*tmpC[0];
   v.qyy=wx*tmpA[1]*tmpA[1]+wy*tmpB[1]*tmpB[1]+wz*tmpC[1]*tmpC[1];
   v.qzz=wx*tmpA[2]*tmpA[2]+wy*tmpB[2]*tmpB[2]+wz*tmpC[2]*tmpC[2];
@@ -132,7 +148,7 @@ function S(x0,y0,z0,x1,y1,z1,r,col,sesgo,ext,o){
   ux/=L; uy/=L; uz/=L;
   const rl=L/2+r*(ext==null?0.55:ext), v=vol();
   aCamara((x0+x1)/2*K,(y0+y1)/2*K,(z0+z1)/2*K,tmp); v.cx=tmp[0]; v.cy=tmp[1]; v.cz=tmp[2];
-  aCamara(ux,uy,uz,tmpA); v.ax=tmpA[0]; v.ay=tmpA[1]; v.az=tmpA[2];
+  aCamara(ux,uy,uz,tmpA,1); v.ax=tmpA[0]; v.ay=tmpA[1]; v.az=tmpA[2];
   const wl=1/(rl*K*rl*K), ws=1/(r*K*r*K), d=wl-ws;
   v.qxx=ws+d*tmpA[0]*tmpA[0]; v.qyy=ws+d*tmpA[1]*tmpA[1]; v.qzz=ws+d*tmpA[2]*tmpA[2];
   v.qxy=d*tmpA[0]*tmpA[1]; v.qxz=d*tmpA[0]*tmpA[2]; v.qyz=d*tmpA[1]*tmpA[2];
@@ -154,8 +170,9 @@ function armar(c,m){
   const L1=(yHip0-yAnk)/2, L2=L1, brazoA=A.tronco*0.56, brazoB=A.tronco*0.52;
   const pielC=mezcla(PIEL_A,PIEL_B,c.tono), peloC=mezcla(PELO_A,PELO_B,c.pelo);
   const pielClara=mezcla(pielC,[255,205,170],0.14), pielRoja=mezcla(pielC,[170,70,52],0.30);
-  const tunC=PRENDAS[c.puesto.torso]?PRENDAS[c.puesto.torso].color:TUNICA;
-  const t=m.t, mov=m.mov, sem=m.sem, th=m.ciclo*Math.PI*2;
+  const pBase=prenda(c.puesto.base), pTorso=c.puesto.torso?prenda(c.puesto.torso):null, pCasco=c.puesto.casco?prenda(c.puesto.casco):null;
+  const tunC=pTorso&&pTorso.color?pTorso.color:(pBase?pBase.color:TUNICA);
+  const t=m.t, mov=m.mov, sem=m.sem, th=m.ciclo*Math.PI*2, corre=m.corre||0;
   const quieto=1-mov;
   const rayasPelo={ray:520/K,amp:0.13,spec:0.32,dureza:16};
   const pliegues={ray:115/K,amp:0.10}, pliegues2={ray:150/K,amp:0.08,fase:1.3};
@@ -170,17 +187,74 @@ function armar(c,m){
 
   /* ── andar provisional ── */
   const sn=Math.sin(th), cs=Math.cos(th);
-  const pierI=quieto*(0.03*peso)+mov*(0.62*sn),  pierD=quieto*(-0.03*peso)+mov*(-0.62*sn);
-  const rodI=quieto*(0.05+0.05*Math.max(0,peso))+mov*(0.08+0.9*Math.pow(Math.max(0,cs),1.5));
-  const rodD=quieto*(0.05+0.05*Math.max(0,-peso))+mov*(0.08+0.9*Math.pow(Math.max(0,-cs),1.5));
-  const brazI=quieto*(0.05+0.02*resp)+mov*(-0.55*sn),  brazD=quieto*(0.05+0.02*resp)+mov*(0.55*sn);
-  const abre=quieto*(0.10+0.015*resp)+mov*0.12;
-  const codo=quieto*0.18+mov*(0.55+0.25*Math.max(0,cs));
-  const giroT=mov*0.10*sn+quieto*0.04*peso, giroC=quieto*0.30*mira+mov*(-0.10*sn);   // torso y cabeza
-  const inclina=mov*0.08;                                                         // el tronco se echa hacia adelante
-  const desplaza=quieto*0.012*peso;                                               // el peso pasa de una cadera a la otra
+  let pierI=quieto*(0.03*peso)+mov*((0.62+0.38*corre)*sn),  pierD=quieto*(-0.03*peso)+mov*(-(0.62+0.38*corre)*sn);
+  let rodI=quieto*(0.05+0.05*Math.max(0,peso))+mov*((0.08+0.9*Math.pow(Math.max(0,cs),1.5))*(1+0.65*corre)+0.25*corre);
+  let rodD=quieto*(0.05+0.05*Math.max(0,-peso))+mov*((0.08+0.9*Math.pow(Math.max(0,-cs),1.5))*(1+0.65*corre)+0.25*corre);
+  let brazI=quieto*(0.05+0.02*resp)+mov*(-(0.55+0.35*corre)*sn),  brazD=quieto*(0.05+0.02*resp)+mov*((0.55+0.35*corre)*sn);
+  let abre=quieto*(0.10+0.015*resp)+mov*0.12;
+  let codo=quieto*0.18+mov*(0.55+0.25*Math.max(0,cs)+1.0*corre);
+  let giroT=mov*0.10*sn+quieto*0.04*peso, giroC=quieto*0.30*mira+mov*(-0.10*sn);   // torso y cabeza
+  let inclina=mov*(0.08+0.22*corre);                                                         // el tronco se echa hacia adelante
+  let desplaza=quieto*0.012*peso;                                               // el peso pasa de una cadera a la otra
   const lag=mov*Math.sin(th-1.2)+quieto*meceX*0.6;                                 // el pelo y la tela se retrasan
   const sacude=meceZ*0.012*quieto-mov*0.02*Math.abs(sn);                           // adelante y atrás
+
+
+  /* ── acciones: la pose sale del esqueleto, no de deformar un dibujo ──
+     m.acc = {accion,u,anim,impacto} que da el control (src/juego/control.js). Cada acción mueve las mismas articulaciones
+     que el andar: muslos, rodillas, tronco, hombros, codos. Los brazos pueden ir cada uno por su lado. */
+  let abreI=abre, abreD=abre, codoI=codo, codoD=codo;
+  FI=0; FL=0;
+  if(m.acc&&m.acc.accion){
+    const ac=m.acc, u=ac.u, AC=ac.accion;
+    const lerp=(a,b,k)=>a+(b-a)*k, clamp01=v=>v<0?0:v>1?1:v, ease=v=>{ v=clamp01(v); return v*v*(3-2*v); };
+    /* interpola una lista de claves [u, valor…] */
+    const kf=(uu,K)=>{ if(uu<=K[0][0]) return K[0].slice(1); for(let i=1;i<K.length;i++) if(uu<=K[i][0]){ const a=K[i-1], b=K[i], k=ease((uu-a[0])/(b[0]-a[0])); return a.slice(1).map((v,j)=>lerp(v,b[j+1],k)); } return K[K.length-1].slice(1); };
+    const piernas=(a,k,d)=>{ pierI=lerp(pierI,a,d); pierD=lerp(pierD,a,d); rodI=lerp(rodI,k,d); rodD=lerp(rodD,k,d); };
+    const brazos=(bI,bD,aI,aD,cI,cD,d)=>{ brazI=lerp(brazI,bI,d); brazD=lerp(brazD,bD,d); abreI=lerp(abreI,aI,d); abreD=lerp(abreD,aD,d); codoI=lerp(codoI,cI,d); codoD=lerp(codoD,cD,d); };
+    if(AC==='atacar'){
+      const imp=ac.impacto||0.5, an=ac.anim;
+      /* claves: [u, b_der, abre_der, codo_der, torsión, inclinación, b_izq, codo_izq, zancada] */
+      const TAB={
+        golpe:  [[0,0.1,0.15,0.9,0,0,0.5,1.6,0],[imp*0.75,-0.8,0.30,1.9,0.35,-0.06,0.9,1.9,0.1],[imp,1.5,0.10,0.15,-0.40,0.14,0.8,1.9,0.35],[Math.min(0.95,imp+0.18),1.45,0.10,0.2,-0.35,0.12,0.8,1.9,0.35],[1,0.1,0.15,0.9,0,0,0.5,1.6,0]],
+        tajo:   [[0,0.1,0.15,0.5,0,0,0.1,0.3,0],[imp*0.8,2.7,0.20,0.9,0.30,-0.10,0.3,0.6,-0.1],[imp,0.4,0.15,0.4,-0.40,0.20,0.3,0.6,0.35],[Math.min(0.95,imp+0.2),0.3,0.15,0.3,-0.35,0.18,0.3,0.6,0.35],[1,0.1,0.15,0.5,0,0,0.1,0.3,0]],
+        punzada:[[0,0.1,0.15,0.6,0,0,0.5,1.5,0],[imp*0.7,0.6,0.15,1.9,0.15,-0.02,0.6,1.7,0.05],[imp,1.5,0.10,0.15,-0.25,0.10,0.6,1.7,0.30],[Math.min(0.95,imp+0.15),1.45,0.10,0.2,-0.2,0.08,0.6,1.7,0.30],[1,0.1,0.15,0.6,0,0,0.5,1.5,0]],
+        estocada:[[0,0.4,0.12,0.9,0,0,0.5,0.9,0],[imp*0.75,0.45,0.12,1.7,0.20,-0.03,0.9,1.4,0.1],[imp,1.35,0.08,0.20,-0.20,0.16,1.35,0.30,0.45],[Math.min(0.95,imp+0.2),1.3,0.08,0.25,-0.18,0.14,1.3,0.35,0.45],[1,0.4,0.12,0.9,0,0,0.5,0.9,0]],
+        disparo:[[0,0.8,0.12,1.0,0.4,0,1.45,0.12,0],[imp*0.8,1.35,0.12,1.9,0.5,0,1.5,0.10,0.05],[imp,1.4,0.12,0.9,0.5,0,1.5,0.10,0.05],[Math.min(0.97,imp+0.12),1.3,0.12,1.0,0.45,0,1.5,0.10,0.05],[1,0.8,0.12,1.0,0.4,0,1.45,0.12,0]]
+      };
+      const v=kf(u,TAB[an]||TAB.golpe);
+      brazD=v[0]; abreD=v[1]; codoD=v[2]; giroT=v[3]; inclina=v[4]; brazI=v[5]; codoI=v[6]; abreI=0.12;
+      piernas(0,0,0);
+      pierI=0.35*v[7]*(an==='disparo'?0:1); pierD=-0.18*v[7]; rodI=0.18*v[7]+0.05; rodD=0.30*v[7]+0.05;
+      giroC=-giroT*0.5;
+    } else if(AC==='golpeado'){
+      const e=Math.sin(Math.PI*Math.pow(clamp01(u),0.65));
+      inclina=-0.34*e; giroC=0.25*e; giroT=0.18*e; piernas(0.25,0.55,e*0.8);
+      brazos(-0.7,-0.5,0.55,0.45,0.9,0.7,e);
+    } else if(AC==='caer'||AC==='tendido'||AC==='muerto'||AC==='levantarse'){
+      let ph, flail=0, sup=0;                                  // ph: cuánto se ha caído (0 de pie … 1 tendido); sup: sentarse a medias al levantarse
+      if(AC==='caer'){ ph=Math.pow(clamp01(u),1.7); flail=Math.sin(Math.PI*clamp01(u)); const rebote=u>0.85?Math.sin((u-0.85)/0.15*Math.PI)*0.05:0; ph=Math.min(1,ph)-rebote; }
+      else if(AC==='levantarse'){ ph=1-ease(u); sup=Math.sin(Math.PI*clamp01(u)); }
+      else ph=1;
+      FI=ph*Math.PI/2*0.98; FL=0.075*K*Math.sin(Math.min(1,ph)*Math.PI/2);
+      /* en el aire: brazos al aire y rodillas flojas; tendido: miembros sueltos; al levantarse: se apoya y encoge las piernas */
+      const flo=AC==='muerto'?0.5:AC==='tendido'?0.35:0;
+      piernas(0.18+0.65*sup+0.20*flail,0.35+1.2*sup+0.5*flail,1);
+      brazos(-0.5*flail-0.1*sup,-0.55*flail-0.1*sup,0.6*flail+flo*0.9+0.5*sup,0.65*flail+flo*0.95+0.5*sup,0.7*flail+0.2+0.8*sup,0.8*flail+0.25+0.8*sup,1);
+      inclina=0.45*sup-0.1*flail; giroC=AC==='muerto'?0.55:0.2*flail;
+      giroT=AC==='muerto'?0.12:0;
+    } else if(AC==='agacharse'||AC==='agachado'||AC==='alzarse'||AC==='recoger'){
+      let d=AC==='agachado'?1:AC==='agacharse'?ease(u):AC==='alzarse'?1-ease(u):1-Math.pow(Math.abs(2*clamp01(u)-1),3);
+      piernas(1.0,2.0,d); inclina=lerp(inclina,0.55*d+(AC==='recoger'?0.10:0),1);
+      if(AC==='recoger'){ const baja=clamp01(1-Math.abs(2*u-1)*1.4), alza=ease((u-0.5)*2);
+        brazos(0.5,1.3*baja+0.2*alza,0.15,0.10,1.0,0.2+1.2*alza,Math.max(baja,alza));
+      } else brazos(0.5,0.5,0.15,0.15,1.2,1.2,d);
+    } else if(AC==='sentarse'||AC==='sentado'||AC==='ponerseDePie'){
+      const d=AC==='sentado'?1:AC==='sentarse'?ease(u):1-ease(u);
+      piernas(1.5,2.7,d); inclina=0.05*d+(AC==='ponerseDePie'?0.35*Math.sin(Math.PI*clamp01(u)):0);
+      brazos(0.9,0.9,0.12,0.12,0.5,0.5,d);
+    }
+  }
 
   /* ── los pies tocan el suelo: el cuerpo baja lo que haga falta ── */
   const ankY=(a,k)=>yHip0-L1*Math.cos(a)-L2*Math.cos(a-k);
@@ -197,6 +271,7 @@ function armar(c,m){
     o[2]=zz+inclina*dy;
   };
   const P=[0,0,0], Q2=[0,0,0], R2=[0,0,0];
+  const ANC={pie:{}};      // puntos de anclaje del esqueleto: lo que se pone encima los lee (src/juego/equipo.js)
   const hipPt=(x,y,z,o)=>{ o[0]=rotX(x,z,hipPsi)+desplaza; o[1]=y+baja; o[2]=rotZ(x,z,hipPsi); };
 
   /* ── piernas: muslo bajo la túnica; pantorrilla, tobillo, pie con sandalia ── */
@@ -211,6 +286,7 @@ function armar(c,m){
     S(kx,ky-0.01,kz,mx,my,mz,0.041*gr,pielC,0,0.35);                              // pantorrilla
     S(mx,my,mz,ax,ay,az,0.028*gr,pielC,0,0.35);                                   // caña
     E(ax,ay,az,0.026*gr,0.026,0.026,0,pielC,0);                                   // tobillo
+    ANC.pie[lado>0?'i':'d']={ax:ax,ay:ay,az:az,kx:kx,ky:ky,kz:kz,cx:P[0],cy:P[1],cz:P[2]};
     const pie=(dx,dy,dz,o)=>{ o[0]=ax+rotX(dx,dz,hipPsi); o[1]=ay+dy; o[2]=az+rotZ(dx,dz,hipPsi); };
     pie(0,-0.021,0.040,R2); E(R2[0],R2[1],R2[2],0.036*gr,0.009,0.074,hipPsi,SANDALIA,0);       // suela
     pie(0,-0.007,0.034,R2); E(R2[0],R2[1],R2[2],0.030*gr,0.019,0.060,hipPsi,pielC,0.001);      // empeine
@@ -258,7 +334,7 @@ function armar(c,m){
 
   /* ── brazos: manga con puño de ribete, antebrazo, mano con dedos y pulgar ── */
   for(const lado of [1,-1]){
-    const b=lado>0?brazI:brazD;
+    const b=lado>0?brazI:brazD, abre=lado>0?abreI:abreD, codo=lado>0?codoI:codoD;
     tp(lado*(sh+0.004),yHom0-0.022,0,P);
     E(P[0],P[1],P[2],0.044*gr,0.044,0.044,0,tunC,0.002);                          // hombro
     const ex=P[0]+lado*Math.sin(abre)*brazoA, ey=P[1]-Math.cos(b)*Math.cos(abre)*brazoA, ez=P[2]+Math.sin(b)*Math.cos(abre)*brazoA;
@@ -271,6 +347,7 @@ function armar(c,m){
     S(mx,my,mz,wx,wy,wz,0.024*gr,pielC,0,0.4);
     /* mano: palma, cuatro dedos juntos algo curvados, pulgar al frente */
     let dx=wx-ex, dy=wy-ey, dz=wz-ez; const dl=Math.hypot(dx,dy,dz)||1; dx/=dl; dy/=dl; dz/=dl;
+    ANC[lado>0?'manoI':'manoD']={x:wx,y:wy,z:wz,dx:dx,dy:dy,dz:dz,ex:ex,ey:ey,ez:ez,sx:P[0]};
     const hp1=(d,ox,oy,oz,o)=>{ o[0]=wx+dx*d+ox; o[1]=wy+dy*d+oy; o[2]=wz+dz*d+oz; };
     hp1(0,0,0,0,P); hp1(0.050,0,0,0,Q2);
     S(P[0],P[1],P[2],Q2[0],Q2[1],Q2[2],0.021*gr,pielC,0.001,0.5);                    // palma
@@ -287,6 +364,7 @@ function armar(c,m){
   const rx=A.cab*0.50, ry=A.cab*0.57, rz=A.cab*0.52;
   E(hx,hy+ry*0.10,hz,rx,ry*0.92,rz,psi,pielC,0,pielSpec);                                  // cráneo
   const hpt=(dx,dy,dz,o)=>{ o[0]=hx+rotX(dx,dz,psi); o[1]=hy+dy; o[2]=hz+rotZ(dx,dz,psi); };
+  ANC.cabeza={x:hx,y:hy,z:hz,psi:psi,rx:rx,ry:ry,rz:rz};
   hpt(0,-ry*0.36,rz*0.10,P); E(P[0],P[1],P[2],rx*0.80,ry*0.62,rz*0.82,psi,pielC,0,pielSpec);   // mandíbula y mentón
   const surf=(dx,dy)=>rz*Math.sqrt(Math.max(0.0,1-(dx*dx)/(rx*rx)-(dy*dy)/(ry*ry)));
   for(const lado of [1,-1]){
@@ -310,6 +388,8 @@ function armar(c,m){
   hpt(0,-ry*0.455,surf(0,-ry*0.455)*0.99,P); E(P[0],P[1],P[2],rx*0.19,ry*0.022,rz*0.08,psi,mezcla(LABIO,OJO,0.25),0.006);  // labio de arriba
   hpt(0,-ry*0.515,surf(0,-ry*0.515)*0.98,P); E(P[0],P[1],P[2],rx*0.16,ry*0.030,rz*0.08,psi,LABIO,0.006,{spec:0.18,dureza:10}); // labio de abajo
   /* el pelo: liso, entre negro y castaño muy oscuro; tapa la coronilla y deja la cara libre */
+  const sinPelo=!!(pCasco&&pCasco.cubrePelo);
+  if(!sinPelo){
   const ancla=(dy,dz,o)=>hpt(0,dy,dz,o);
   hpt(0,ry*0.30,-rz*0.22,P);
   E(P[0],P[1],P[2],rx*1.07,ry*0.80,rz*1.18,psi,peloC,0.001,rayasPelo);
@@ -343,6 +423,17 @@ function armar(c,m){
     E(ox,oy-0.004,oz,rx*0.20,0.010,rx*0.20,0,RIBETE,0.006);
     for(const lado of [1,-1]){ hpt(lado*rx*0.92,ry*0.22,rz*0.10,P); E(P[0],P[1],P[2],rx*0.14,ry*0.36,rz*0.38,psi,peloC,0.004); }
   }
+  }
+  /* ── lo equipado: cada prenda se arma sobre los anclajes del esqueleto y se mueve con él ── */
+  if(NV.equipo){
+    tp(0,yHip0+A.tronco*0.5,0,P); ANC.torso={x:P[0],y:P[1],z:P[2],ancho:sh,fondo:zP,giro:giroT};
+    tp(0,yCint,0,P); ANC.cintura={x:P[0],y:P[1],z:P[2],ancho:hp,fondo:zP*0.92,giro:giroT};
+    tp(0,yHom0-0.05,-zP*0.9,P); ANC.espalda={x:P[0],y:P[1],z:P[2],giro:giroT};
+    tp(0,yHom0-0.01,0,P); ANC.hombros={x:P[0],y:P[1],z:P[2],ancho:sh};
+    NV.equipo.construir(c,{E:E,S:S,K:K,mezcla:mezcla,ANC:ANC,tp:tp,hpt:hpt,rotX:rotX,rotZ:rotZ,A:A,sh:sh,hp:hp,gr:gr,zP:zP,mujer:mujer,
+      yHip0:yHip0,yHom0:yHom0,yCint:yCint,yDob:yDob,lag:lag,sacude:sacude,meceX:meceX,quieto:quieto,mov:mov,giroT:giroT,hipPsi:hipPsi,psi:psi,
+      pielC:pielC,peloC:peloC,tunC:tunC,acc:m.acc||null,t:t});
+  }
 }
 
 /* ───────── de volúmenes a celdas ───────── */
@@ -363,7 +454,8 @@ const MEDIO=(()=>{ const x=LUZ[0],y=LUZ[1],z=LUZ[2]+1,n=Math.hypot(x,y,z); retur
 function celdas(c,m,CPM,HPM,ang){
   K=c.alto; CF=Math.cos(ang); SF=Math.sin(ang);
   armar(c,m);
-  const medio=Math.max(2,Math.ceil(0.34*K*CPM)), cols=medio*2+1, cc=medio;
+  const ancho=(m.acc&&(m.acc.accion==='caer'||m.acc.accion==='tendido'||m.acc.accion==='muerto'||m.acc.accion==='levantarse'))?1.0:0.34;   // tendido ocupa más a lo ancho (cae de espaldas: se extiende casi su altura hacia un lado)
+  const medio=Math.max(2,Math.ceil(ancho*K*CPM)), cols=medio*2+1, cc=medio;
   const arriba=Math.max(4,Math.ceil(1.12*K*HPM)+1), abajo=2, filas=arriba+abajo;
   const SS=filas>=30?4:3, SSX=SS, SSY=SS;
   const tam=cols+'x'+filas+'x'+SS;
@@ -538,21 +630,33 @@ function estadoDe(p){
 }
 
 /* Dibuja al personaje p (con p.cuerpo) con los pies en (bc, br). Devuelve true. */
-NV.dibujarCuerpo=function(p,andando,P,bc,br,luz){
+NV.dibujarCuerpo=function(p,andando,P,bc,br,luz){ /* andando se puede reemplazar si hay control */
   if(!NV.put||!NV.fondoArte||!NV.packc) return false;
   const e=estadoDe(p), ahora=Date.now()/1000;
   const dt=e.ult?limitar(ahora-e.ult,0,0.1):0; e.ult=ahora;
   /* gira por el camino corto y sin saltos: darse vuelta lleva una fracción de segundo */
-  const meta=ANGULOS[p.mirando]!==undefined?ANGULOS[p.mirando]:e.ang;
-  let d=meta-e.ang; d=d-Math.PI*2*Math.round(d/(Math.PI*2));
-  e.ang+=d*(1-Math.exp(-dt*14));
+  /* con un CONTROL (src/juego/control.js) el ángulo, la acción y la marcha las manda él: no se suaviza nada acá */
+  const ctl=p.control&&NV.control?NV.control.pose(p.control,Date.now()):null;
+  let acc=null, corre=0;
+  if(ctl){
+    e.ang=ctl.ang; andando=ctl.andando; corre=ctl.corre?1:0; acc=ctl;
+  } else {
+    const meta=ANGULOS[p.mirando]!==undefined?ANGULOS[p.mirando]:e.ang;
+    let d=meta-e.ang; d=d-Math.PI*2*Math.round(d/(Math.PI*2));
+    e.ang+=d*(1-Math.exp(-dt*14));
+    corre=p.corriendo?1:0;
+  }
   e.mov+=((andando?1:0)-e.mov)*(1-Math.exp(-dt*10));
+  e.corre=(e.corre||0)+(corre-(e.corre||0))*(1-Math.exp(-dt*8));
   const rec=(p.andado||0)-1+(P?P.tp:0);
-  const ciclo=rec/(p.zancada||5.1);
+  const ciclo=rec/((p.zancada||5.1)*(1+0.35*e.corre));
   const CPM=NV.CPM(), HPM=NV.HPM();
   const ES=escala;     // el cuerpo se dibuja ES veces más grande que el mundo: con 11 filas no cabe el detalle
-  const cel=celdas(p.cuerpo,{t:ahora,mov:e.mov,ciclo:ciclo,sem:e.sem},CPM*ES,HPM*ES,e.ang);
-  const c0=bc-cel.cc, r0=br-cel.filaPie, L=luz;
+  const cel=celdas(p.cuerpo,{t:ahora,mov:e.mov,ciclo:ciclo,sem:e.sem,corre:e.corre,acc:acc},CPM*ES,HPM*ES,e.ang);
+  /* el empuje de un golpe corre al personaje un poco, sólo en pantalla: la posición verdadera la sigue dando el servidor */
+  let ox=0, oy=0;
+  if(ctl&&ctl.empuje&&(ctl.empuje.x||ctl.empuje.y)){ const rpm=(NV.medidas&&NV.medidas().RPM)||HPM/1.7; ox=Math.round(ctl.empuje.x*CPM); oy=Math.round(ctl.empuje.y*rpm); }
+  const c0=bc+ox-cel.cc, r0=br+oy-cel.filaPie, L=luz;
   for(let r=0;r<cel.filas;r++) for(let c=0;c<cel.cols;c++){
     const i=r*cel.cols+c, g=cel.g[i];
     if(!g){

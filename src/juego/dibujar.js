@@ -1606,6 +1606,7 @@ function pintarAguas(pp){
 }
 function drawPlayer(haze){
   if(!_jugador) _jugador=NV.nuevoPersonaje({arte:null,nombre:'Myrella',alto:1.75});   // sin arte: monito de palitos, hasta reconstruirla
+  if(NV.mando&&!_jugador.control&&NV.cuerpo&&NV.cuerpo.activo()) NV.mando.vestirJugador(_jugador);
   const p=_jugador;
   p.x=me.x; p.y=me.y;
   p.desdeX=NV.desdeX; p.desdeY=NV.desdeY;

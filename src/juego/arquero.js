@@ -6,7 +6,8 @@
    Marcos trabajó en otra herramienta); ?motor=cuerpo usa el cuerpo por código y ?sinmuneco ninguno de los dos. */
 (function(NV){
   let activo=false;
-  try{ const q=location.search||''; activo=!/[?&]sinmuneco(=|&|$)/.test(q)&&!/[?&]motor=cuerpo/.test(q); }catch(err){ /* Node: apagado */ }
+  /* Ya no es el aspecto por defecto: el motor nuevo (cuerpo + control + equipo) trae cuerpos propios con ocho direcciones. La arquera de Marcos sigue disponible con ?arquera (sólo cuatro direcciones). */
+  try{ const q=location.search||''; activo=/[?&]arquera(=|&|$)/.test(q)&&!/[?&]sinmuneco(=|&|$)/.test(q); }catch(err){ /* Node: apagado */ }
   const ESTADO=new WeakMap();
   const FILAS=46;                        // alto con que cuenta el nombre, en filas
 

@@ -56,6 +56,18 @@ const E=P.entrar(); let t3=reloj+300000, m3=0; let ex=E.x,ey=E.y;
 for(let i=0;i<60;i++){ const [ax,ay]=[[1,0],[-1,0],[0,1],[0,-1]].find(([a,b])=>libre(ex+a,ey+b)); t3+=140; const q=P.mover(E.id,ex+ax,ey+ay,E.epoca,t3); if(q.ok){ m3++; ex+=ax; ey+=ay; } else { break; } }
 ok(m3<60,'ir más rápido que el juego (un paso cada 140 ms) acaba rechazado');
 
+/* ---- correr: más rápido sólo si el paso viene marcado como carrera, y nunca más que la carrera ---- */
+{ const R=P.entrar(); let tr=reloj+500000, nr=0, rx=R.x, ry=R.y; R.fichas=4; R.tFichas=tr;
+  for(let i=0;i<60;i++){ const [ax,ay]=[[1,0],[-1,0],[0,1],[0,-1]].find(([a,b])=>libre(rx+a,ry+b)); tr+=NV.atributos.CONFIG.pasoCorrerMs; const q=P.mover(R.id,rx+ax,ry+ay,R.epoca,tr,true); if(q.ok){ nr++; rx+=ax; ry+=ay; } else break; }
+  ok(nr===60,'corriendo al ritmo de la carrera (112 ms) nunca se rechaza');
+  const S=P.entrar(); let ts=reloj+800000, ns=0, sx=S.x, sy=S.y; S.fichas=4; S.tFichas=ts;
+  for(let i=0;i<60;i++){ const [ax,ay]=[[1,0],[-1,0],[0,1],[0,-1]].find(([a,b])=>libre(sx+a,sy+b)); ts+=112; const q=P.mover(S.id,sx+ax,sy+ay,S.epoca,ts,false); if(q.ok){ ns++; sx+=ax; sy+=ay; } else break; }
+  ok(ns<60,'el mismo ritmo SIN marcar carrera se rechaza (el cliente no puede correr por su cuenta)');
+  const T=P.entrar(); let tt=reloj+900000, nt=0, tx=T.x, ty=T.y; T.fichas=4; T.tFichas=tt;
+  for(let i=0;i<60;i++){ const [ax,ay]=[[1,0],[-1,0],[0,1],[0,-1]].find(([a,b])=>libre(tx+a,ty+b)); tt+=70; const q=P.mover(T.id,tx+ax,ty+ay,T.epoca,tt,true); if(q.ok){ nt++; tx+=ax; ty+=ay; } else break; }
+  ok(nt<60,'ni siquiera corriendo se puede ir más rápido que la carrera');
+  P.salir(R.id); P.salir(S.id); P.salir(T.id); }
+
 /* ---- épocas: lo que venía en camino antes de una corrección se descarta ---- */
 const F=P.entrar(), eF=F.epoca; reloj+=5000;
 P.mover(F.id,F.x+5,F.y+5,eF,reloj);                           // rechazada: la época sube

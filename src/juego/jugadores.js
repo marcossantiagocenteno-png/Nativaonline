@@ -24,6 +24,7 @@
     mia={x:p.x,y:p.y}; if(p.e!==undefined) epoca=p.e;
     if(typeof detenerRuta==='function') detenerRuta();
     if(typeof dejarDeCaminar==='function') dejarDeCaminar();
+    if(NV.jugadorC&&NV.control) NV.control.parar(NV.jugadorC,Date.now());          // el servidor corrigió la posición: se cancela la orden en curso
     NV.camDirecta=true; if(typeof programarCuadro==='function') programarCuadro(); setTimeout(()=>{ NV.camDirecta=false; if(typeof programarCuadro==='function') programarCuadro(); },120);
     if(mensaje) aviso(mensaje);
   }
@@ -34,7 +35,7 @@
     if(dentro){ dentro=false; mia={x:me.x,y:me.y}; enviar({t:'escena',dentro:false,x:me.x,y:me.y}); return; }
     const dx=me.x-mia.x, dy=me.y-mia.y;
     if(!dx&&!dy) return;
-    if(Math.abs(dx)+Math.abs(dy)===1){ mia={x:me.x,y:me.y}; enviar({t:'mover',x:me.x,y:me.y,e:epoca}); }
+    if(Math.abs(dx)+Math.abs(dy)===1){ mia={x:me.x,y:me.y}; enviar({t:'mover',x:me.x,y:me.y,e:epoca,c:NV.corriendo?1:0}); }
   };
   /* lo que no es un paso (Mayús+R, salir de una cueva por un botón…) se detecta aparte */
   setInterval(()=>{

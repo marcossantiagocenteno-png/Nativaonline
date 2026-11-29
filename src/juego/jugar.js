@@ -61,20 +61,21 @@ function rumboDe(dx,dy){
   return esVertical ? (sy<0?'norte':'sur') : (sx>0?'este':'oeste');
 }
 
-function move(dx,dy,tIdeal){
-  /* mientras hace una acción (golpear, recoger, caída, sentada) no camina */
-  if(NV.acciones&&NV.jugadorP&&NV.acciones.actual(NV.jugadorP)) return;
-  facing=rumboDe(dx,dy);
+function move(dx,dy,tIdeal,durMs){
+  /* mientras hace una acción del aparejo de la arquera (golpear, recoger, caída, sentada) no camina */
+  if(NV.acciones&&NV.jugadorP&&NV.acciones.actual(NV.jugadorP)) return false;
+  const dur=durMs||pasoActual();
+  if(!NV.jugadorC) facing=rumboDe(dx,dy);         // con control, el rumbo lo da su ángulo (ocho direcciones)
   const nx=me.x+dx,ny=me.y+dy;
   const gq=NV.sueloEn(nx,ny);
-  if(!gq){ bubble('Más allá no hay nada todavía: el mundo termina acá.'); return; }
+  if(!gq){ bubble('Más allá no hay nada todavía: el mundo termina acá.'); return false; }
   if(NV.solidoEn(nx,ny)){
     bubble(gq==='M'?'Pared de roca: por acá no se pasa.'
          : gq==='R'?'Un muro caído te corta el paso.'
          : gq==='P'?'El agua es honda. No se cruza.'
          : 'Algo sólido te corta el paso.');
-    return; }
-  { const fr=NV.subescenas&&NV.subescenas.bloquea(nx,ny); if(fr){ bubble(fr); return; } }   // un umbral que no lleva a ningún lado frena el paso
+    return false; }
+  { const fr=NV.subescenas&&NV.subescenas.bloquea(nx,ny); if(fr){ bubble(fr); return false; } }   // un umbral que no lleva a ningún lado frena el paso
   if(gq==='A') bubble('El agua te llega a los tobillos y arrastra.');
   else if(gq==='a') bubble('Pisás el arroyo; apenas te moja las botas.');
   /* De dónde viene y cuándo salió. El personaje se MUEVE POR CASILLAS de un
@@ -88,11 +89,12 @@ function move(dx,dy,tIdeal){
   const vis=NV.posDibujo(ahora);
   NV.desdeX=vis.x; NV.desdeY=vis.y;
   me.x=nx; me.y=ny;
-  NV.andado=(NV.andado||0)+1; NV.pasoMs=pasoActual();
-  NV.ultimoPaso=(tIdeal&&tIdeal<=ahora&&ahora-tIdeal<pasoActual())?tIdeal:ahora;
+  NV.andado=(NV.andado||0)+1; NV.pasoMs=dur;
+  NV.ultimoPaso=(tIdeal&&tIdeal<=ahora&&ahora-tIdeal<dur)?tIdeal:ahora;
   hide(); animarSuave(); drawMap(); guardar();
   if(NV.subescenas) NV.subescenas.alPisar();            // ¿se pisó un umbral? (entrar a una cueva, volver a salir)
   if(NV.jugadores) NV.jugadores.alPaso();               // modo oficial: se avisa el paso al servidor (en solitario no hace nada)
+  return true;
 }
 function look(){
   let n=0,near=null;
@@ -126,12 +128,13 @@ function cuadro(){
   pend=false;
   if(NV.fluidez) NV.fluidez.inicio();
   avanzarPasos(Date.now());
+  if(NV.personajesTick) NV.personajesTick(Date.now());      // el control de cada personaje: giro, órdenes, ataques
   const zoomando=NV.acercarZoom();
   draw();
   /* mientras el personaje está entre dos casillas, o la cámara no llegó, o hay pasos por dar,
      se sigue dibujando; cuando todo se aquieta, el lazo se apaga y queda el latido lento */
   const enPaso=Date.now()-(NV.ultimoPaso||0) < (NV.pasoMs||PASO_MS)+40;
-  const sigue=!!(zoomando || !NV.camQuieta || enPaso || marcapasos);
+  const sigue=!!(zoomando || !NV.camQuieta || enPaso || marcapasos || (NV.personajesActivos&&NV.personajesActivos()));
   if(NV.fluidez) NV.fluidez.fin(sigue);
   if(sigue) programarCuadro();
 }
@@ -294,8 +297,8 @@ function detenerRuta(){
 const CUADROS={
   controles:{titulo:'Controles', cuerpo:
     '<dl>'+
-    '<dt>Moverse</dt><dd>Las flechas o <b>W A S D</b>. Mantené apretado y camina sin parar.</dd>'+
-    '<dt>Ir a un punto</dt><dd>Hacé clic o tocá la pantalla donde quieras llegar: el camino lo busca solo, rodeando lo que no se puede pisar.</dd>'+
+    '<dt>Moverse</dt><dd>Hacé clic o tocá el terreno: el personaje gira hacia ahí y camina; si queda lejos, corre. <b>Mayús</b> + clic corre siempre. El camino lo busca solo, rodeando lo que no se puede pisar.</dd>'+
+    '<dt>Atacar</dt><dd>Clic sobre un enemigo: se acerca, se detiene y ataca.</dd>'+
     '<dt>Explorar</dt><dd><b>E</b> o la barra espaciadora. También haciendo clic sobre lo que tenés al lado.</dd>'+
     '<dt>Mapa</dt><dd><b>M</b> o el botón <i>mapa</i>.</dd>'+
     '<dt>Acercarse</dt><dd>Los números <b>1 2 3</b> de la barra, la rueda del mouse o el pellizco.</dd>'+
@@ -419,6 +422,7 @@ function init(){
       : 'Volvés donde lo dejaste.'), 400);
   }
   layout(); restartAnim(); connect();
+  if(NV.mando) NV.mando.montarCampo();          // ?campo: personajes y enemigo de prueba
   if(NV.fluidez) NV.fluidez.instrumentar();
   if(NV.editor) NV.editor.iniciar();
   addEventListener('visibilitychange',()=>{ if(document.hidden) guardar(true); });
@@ -429,11 +433,12 @@ function init(){
     if(NV.fluidez) NV.fluidez.entrada(e.timeStamp);
     if(e.key==='Escape'){ cerrarCuadro(); $('info').classList.remove('show'); return; }
     const k=e.key.toLowerCase();
-    if(k==='shift') NV.corriendo=true;
+    const TECLADO=/[?&]teclado(=|&|$)/.test(location.search), PRUEBAS=/[?&]pruebas(=|&|$)/.test(location.search);
+    if(k==='shift'&&TECLADO) NV.corriendo=true;
     /* acciones del personaje de glifos (src/juego/acciones.js): F golpear · G recoger · H caerse · J recibir un golpe · K sentarse · L morir/revivir */
     const ACC={f:'golpear',g:'recoger',h:'caer',j:'golpeado',k:'sentarse'};
     /* vestir de prueba: U cambia la ropa · I el pelo · O la piel */
-    if(NV.arquero&&NV.jugadorP&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&(k==='u'||k==='i'||k==='o')&&!(document.getElementById('dios')&&document.getElementById('dios').classList.contains('show'))){
+    if(PRUEBAS&&NV.arquero&&NV.jugadorP&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&(k==='u'||k==='i'||k==='o')&&!(document.getElementById('dios')&&document.getElementById('dios').classList.contains('show'))){
       const p=NV.jugadorP, a=p.aspecto||{};
       if(k==='u'){ const L=NV.arquero.ROPA; a.ropa=L[(L.indexOf(a.ropa||'verde')+1)%L.length]; }
       if(k==='i'){ const L=NV.arquero.PELO; a.pelo=L[(L.indexOf(a.pelo||'negro')+1)%L.length]; }
@@ -441,13 +446,14 @@ function init(){
       NV.arquero.vestir(p,a); requestDraw(); e.preventDefault(); return;
     }
     const dios=document.getElementById('dios');
-    if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!(dios&&dios.classList.contains('show'))&&NV.acciones&&NV.jugadorP&&(ACC[k]||k==='l')){
+    if(PRUEBAS&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!(dios&&dios.classList.contains('show'))&&NV.acciones&&NV.jugadorP&&(ACC[k]||k==='l')){
       if(k==='l'){ if(NV.acciones.actual(NV.jugadorP)==='morir') NV.acciones.revivir(NV.jugadorP); else NV.acciones.iniciar(NV.jugadorP,'morir'); }
       else NV.acciones.iniciar(NV.jugadorP,ACC[k]);
       requestDraw(); e.preventDefault(); return;
     }
     const dir={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],
                arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]}[k];
+    if(dir&&!TECLADO){ return; }                  // el personaje se maneja con el clic (como Lineage 2 o Diablo); las flechas sólo con ?teclado
     if(dir){
       e.preventDefault();
       if(e.repeat) return;                       // el teclado ya repite; lo hacemos nosotros
@@ -466,7 +472,7 @@ function init(){
     const k=e.key.toLowerCase();
     const dir={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],
                arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]}[k];
-    if(k==='shift') NV.corriendo=false;
+    if(k==='shift'&&/[?&]teclado(=|&|$)/.test(location.search)) NV.corriendo=false;
     if(dir) dejarDeCaminar(dir[0],dir[1]);
   });
   addEventListener('blur',()=>dejarDeCaminar());
@@ -503,6 +509,7 @@ NV.casillaEn=function(col,fil){
     const col=Math.floor((e.clientX-r.left-(NV.desplaceX||0))/cw), fil=Math.floor((e.clientY-r.top-(NV.desplaceY||0))/chh);
     if(col<0||fil<0||col>=cols||fil>=rowsN) return;
     const q=NV.casillaEn(col,fil), gx=q.x, gy=q.y;
+    if(NV.mando&&NV.mando.clic(col,fil,q,e.shiftKey)) return;      // el control del personaje: atacar o ir (gira, acelera, frena)
     /* tocar lo que uno tiene al lado es mirarlo, no caminar hacia ello */
     if(Math.abs(gx-me.x)<=1 && Math.abs(gy-me.y)<=1) look();
     else irHacia(gx,gy);

@@ -10,7 +10,7 @@
        {t:'editar', n, op}                       una edición del Modo Dios. Sólo admin. `n` lo elige el cliente para reconocer la respuesta.
        {t:'restaurar', n, version}               sólo admin.
        {t:'ping', ts}
-       {t:'mover', x, y, e}                      un paso del jugador (un metro, cuatro direcciones). `e` = la época que le dio el servidor.
+       {t:'mover', x, y, e, c}                   un paso del jugador (un metro, cuatro direcciones). `e` = la época que le dio el servidor; `c`=1 si el paso es de carrera.
        {t:'escena', dentro, x?, y?}              entra o sale de una cueva (adentro desaparece de la vista de los demás)
        {t:'reaparecer'}                          volver cerca del punto de partida
        {t:'resync'}                              pide el mundo entero otra vez (sin cortar la conexión)
@@ -244,7 +244,7 @@ async function iniciarServidor(op){
     }
     if(m.t==='mover'){
       if(!puede(c.rol,'jugar')) return;
-      const r=pres.mover(c.pj,m.x,m.y,m.e);
+      const r=pres.mover(c.pj,m.x,m.y,m.e,undefined,!!m.c);
       if(r.ok) avisarJugadores(mov(r.j,false),c);
       else if(r.rechazo) enviar(c,{t:'pos',x:r.j.x,y:r.j.y,mirando:r.j.mirando,e:r.j.epoca,motivo:r.rechazo});
       return;

@@ -22,10 +22,13 @@ window.NV_MODULOS=[
   'motor/sprites',
   'juego/interfaz',
   'juego/personajes',
+  'juego/atributos',         // atributos 1–100 y sus fórmulas centralizadas (también los carga el servidor)
+  'juego/control',           // máquina de estados, órdenes por clic, giro y combate por objetivo (lógica; no dibuja)
   'juego/aparejo',           // aparejo de celdas: gira, dobla y recolorea el arte del artista sin cambiarle el estilo
   'juego/acciones',          // acciones del personaje de glifos: golpear, recoger, caer, sentarse… sobre los cuadros de la arquera
   'juego/arquero',           // el pack de glifos del arquero, dibujado tal cual (aspecto por defecto del jugador)
   'juego/cuerpo',            // el cuerpo de los personajes: muñeco, ropa por ranuras, ocho direcciones (sólo se usa con ?muneco mientras se aprueba)
+  'juego/equipo',            // equipo: ranuras, puntos de anclaje, prendas y armas que se arman sobre el cuerpo
   'juego/detalle',           // la vista de detalle del personaje (tecla V): el cuerpo ampliado, con su estilo de trazo
   'juego/pasto',
   'juego/terreno',           // terreno y vegetación por sectores: configura el pasto real zona por zona (lo edita el Modo Dios)
@@ -52,6 +55,7 @@ window.NV_MODULOS=[
   'juego/portada',           // la pantalla de entrada (index.html sin parámetros): Invitado / Administrador / modo solitario; con ?oficial o ?solitario no hace nada
   'juego/oficial',           // modo oficial (?oficial): el mundo único del servidor; sin ?oficial no hace nada
   'juego/jugadores',         // modo oficial: los demás jugadores y los pasos propios hacia el servidor; sin ?oficial no hace nada
+  'juego/mando',             // une el control de personajes con el juego: clic en terreno o enemigo, enemigos y combate de prueba (?campo)
   'juego/jugar'
 ];
 
@@ -63,10 +67,10 @@ window.NV_MODULOS=[
 window.NV_MODULOS_SERVIDOR=[
   'motor/base','motor/registro','mundo/diccionario','mundo/mundo-datos','mundo/generar','mundo/paneles','mundo/ediciones','mundo/huella','mundo/objetos',
   'luz-de-lunas/luz','mundo/viento','motor/entorno','juego/terreno','juego/caminos','juego/arbolado','juego/rocoso','juego/estructuras',
-  'juego/cuevas','juego/umbrales','juego/aguas','juego/puente-motores','juego/topes','juego/bocacueva'
+  'juego/cuevas','juego/umbrales','juego/aguas','juego/puente-motores','juego/topes','juego/bocacueva','juego/atributos'
 ];
 window.NV_MODULOS_SOLO_CLIENTE=[
-  'motor/fluidez','motor/pincel','motor/lienzo','arte/myrella','arte/arquero','motor/sprites','juego/interfaz','juego/personajes','juego/aparejo','juego/acciones','juego/arquero','juego/cuerpo','juego/detalle','juego/pasto',
+  'motor/fluidez','motor/pincel','motor/lienzo','arte/myrella','arte/arquero','motor/sprites','juego/interfaz','juego/personajes','juego/control','juego/aparejo','juego/acciones','juego/arquero','juego/cuerpo','juego/equipo','juego/detalle','juego/pasto',
   'juego/subescenas','juego/dibujar','juego/particulas','juego/editor','juego/editor-caminos','juego/editor-fluidez','juego/editor-aguas',
-  'juego/editor-terreno','juego/creador','juego/destino','juego/portada','juego/oficial','juego/jugadores','juego/jugar'
+  'juego/editor-terreno','juego/creador','juego/destino','juego/portada','juego/oficial','juego/jugadores','juego/mando','juego/jugar'
 ];

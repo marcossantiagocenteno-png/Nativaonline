@@ -10,7 +10,7 @@ probar('ocho direcciones', C.DIRECCIONES.length===8);
 /* un cuerpo siempre es válido y dentro de lo propio de la gente */
 const c0=C.nuevo({edad:'raro',sexo:'x',alto:99,tono:5,pelo:-3,peinado:'rojo',complexion:'gigante'});
 probar('un cuerpo con datos malos se corrige', c0.edad==='adolescente'&&c0.alto<=1.5&&c0.tono===1&&c0.pelo===0&&C.PEINADOS.indexOf(c0.peinado)>=0&&C.COMPLEXIONES[c0.complexion]);
-probar('la ropa base es la túnica blanca', c0.puesto.torso==='tunica_blanca');
+probar('la ropa base es la túnica blanca', c0.puesto.base==='tunica_blanca');
 probar('alturas por edad: niños, adolescentes y adultos', C.rangoAltura('nino')[1]<=1.1&&C.rangoAltura('adolescente')[0]>=1.1&&C.rangoAltura('adulto')[1]===1.6);
 const n1=C.deNombre('Myrella'), n2=C.deNombre('Myrella'), n3=C.deNombre('Otra');
 probar('el mismo nombre da el mismo cuerpo', JSON.stringify(n1)===JSON.stringify(n2));

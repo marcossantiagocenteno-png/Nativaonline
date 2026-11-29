@@ -77,7 +77,10 @@ function crearPresencia(op){
        {ok:true, j}                      aceptado: hay que avisar a los demás
        {ignorado:true}                   venía de una época vieja (ya hubo una corrección): se descarta sin responder
        {rechazo:motivo, j}               no se acepta: hay que mandarle a ese cliente su posición verdadera (j.epoca ya subió) */
-  function mover(id,x,y,epoca,t){
+  /* corre: el cliente dice que el paso es de carrera. Un paso corriendo cuesta menos fichas (paso corriendo ÷ paso caminando), así que
+     el servidor deja ir más rápido sólo al que corre, y nunca más que eso: el ritmo de la carrera lo fijan los atributos (src/juego/atributos.js). */
+  const costeCorrer=()=>{ const A=NV.atributos; return A?A.CONFIG.pasoCorrerMs/A.CONFIG.pasoCaminarMs:1; };
+  function mover(id,x,y,epoca,t,corre){
     const j=J.get(id); if(!j||j.oculto) return {ignorado:true};
     t=t===undefined?ahora():t;
     if(epoca!==j.epoca) return {ignorado:true};
@@ -87,8 +90,9 @@ function crearPresencia(op){
     if(Math.abs(dx)+Math.abs(dy)!==1) return rechazar('lejos');
     if(!libre(x,y)) return rechazar('solido');
     j.fichas=Math.min(rafaga,j.fichas+(t-j.tFichas)/(pasoMs*margen)); j.tFichas=t;
-    if(j.fichas<1) return rechazar('rapido');
-    j.fichas-=1;
+    const coste=corre?costeCorrer():1;      // el margen del 20 % se conserva: la carrera tiene su propio ritmo mínimo
+    if(j.fichas<coste) return rechazar('rapido');
+    j.fichas-=coste;
     j.x=x; j.y=y; j.mirando=dy<0?'norte':dy>0?'sur':dx>0?'este':'oeste';
     return {ok:true,j};
   }

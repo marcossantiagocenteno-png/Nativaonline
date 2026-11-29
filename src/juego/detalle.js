@@ -7,11 +7,12 @@
   const CW=7, CH=14;
   const ZOOMS=[[24,'medio'],[40,'cerca'],[56,'muy cerca']];
   let panel=null, lienzo=null, ctx=null, info=null, abierto=false, raf=0;
-  const est={dir:0,zoom:1,andar:false,cuerpo:null,sexo:'mujer',peinado:'largo'};
+  const est={dir:0,zoom:1,andar:false,cuerpo:null,sexo:'mujer',peinado:'largo',accion:'reposo',puesto:{},t0:0};
+  const ACCIONES=['reposo','correr','atacar:tajo','atacar:golpe','atacar:estocada','atacar:punzada','atacar:disparo','golpeado','recoger','agacharse','caer','tendido','levantarse','sentarse','sentado'];
 
   function cuerpo(){
     const C=NV.cuerpo; if(!C) return null;
-    return C.nuevo({edad:'adolescente',sexo:est.sexo,alto:1.4,peinado:est.peinado,complexion:'media',tono:0.45,pelo:0.3});
+    return C.nuevo({edad:'adolescente',sexo:est.sexo,alto:1.4,peinado:est.peinado,complexion:'media',tono:0.45,pelo:0.3,puesto:est.puesto});
   }
   function boton(texto,al){ const b=document.createElement('button'); b.textContent=texto; b.onclick=al; return b; }
   function selector(op,al,valor){
@@ -38,6 +39,16 @@
     f2.appendChild(selector(NV.cuerpo.SEXOS,v=>{ est.sexo=v; est.cuerpo=cuerpo(); },est.sexo));
     f2.appendChild(selector(NV.cuerpo.PEINADOS,v=>{ est.peinado=v; est.cuerpo=cuerpo(); },est.peinado));
     panel.appendChild(f2);
+    /* equipo: se cambia una ranura, el cuerpo es el mismo */
+    const f3=document.createElement('div'); f3.className='fila';
+    for(const ran of ['casco','torso','mano_d','capa','botas']){
+      const ids=['—'].concat(Object.keys(NV.equipo.CAT).filter(id=>NV.equipo.CAT[id].ranura===ran));
+      f3.appendChild(selector(ids,v=>{ if(v==='—') delete est.puesto[ran]; else est.puesto[ran]=v; NV.equipo[v==='—'?'quitar':'poner']({cuerpo:est.cuerpo},v==='—'?ran:v); est.cuerpo.puesto=Object.assign({base:'tunica_blanca'},est.puesto); },'—'));
+    }
+    panel.appendChild(f3);
+    const f4=document.createElement('div'); f4.className='fila';
+    f4.appendChild(selector(ACCIONES,v=>{ est.accion=v; est.t0=Date.now(); },est.accion));
+    panel.appendChild(f4);
     info=document.createElement('div'); info.id='detInfo'; panel.appendChild(info);
     for(const ev of ['keydown','keyup']) panel.addEventListener(ev,e=>e.stopPropagation());
     panel.addEventListener('contextmenu',e=>e.preventDefault());
@@ -53,7 +64,11 @@
     const meta=C.ANGULOS[C.DIRECCIONES[est.dir]];
     let d=meta-angVis; d-=Math.PI*2*Math.round(d/(Math.PI*2)); angVis+=d*(1-Math.exp(-dt*14));
     const cpm=ZOOMS[est.zoom][0], rpm=Math.max(2,Math.round(cpm/3)), hpm=rpm*1.7;
-    const q=C.celdas(est.cuerpo,{t:ahora,mov:est.andar?1:0,ciclo:(ahora*1.05)%1,sem:0.3},cpm,hpm,angVis);
+    const [ac,an]=est.accion.split(':'); const marchando=est.andar||ac==='correr';
+    const ciclo=NV.control&&NV.control.DURACION, dur=({atacar:900,golpeado:420,recoger:1100,agacharse:350,caer:700,levantarse:950,sentarse:700}[ac])||1000;
+    const u=Math.min(1,((Date.now()-est.t0)%(dur+400))/dur);
+    const acc=(ac==='reposo'||ac==='correr')?null:{accion:ac,u:(ac==='tendido'||ac==='sentado')?1:u,anim:an||'golpe',impacto:NV.control.ARMAS[({tajo:'espada',golpe:'manos',estocada:'lanza',punzada:'daga',disparo:'arco'})[an]||'manos'].impacto};
+    const q=C.celdas(est.cuerpo,{t:ahora,mov:marchando?1:0,corre:ac==='correr'?1:0,ciclo:(ahora*(ac==='correr'?1.5:1.05))%1,sem:0.3,acc:acc},cpm,hpm,angVis);
     const w=q.cols*CW, h=q.filas*CH;
     if(lienzo.width!==w||lienzo.height!==h){ lienzo.width=w; lienzo.height=h; }
     ctx.clearRect(0,0,w,h);

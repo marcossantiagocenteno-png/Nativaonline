@@ -24,7 +24,7 @@ NVi.MARCADO = `<div id="stage">
   <div id="map"><div id="mapCab"></div><pre id="mapTx"></pre></div>
 
   <div id="hudBL" class="hud">
-    <div id="ayuda">Flechas o WASD &middot; E para mirar &middot; tocar para ir</div>
+    <div id="ayuda">Clic para ir o atacar &middot; Mayús + clic corre &middot; E para mirar</div>
     <div id="sello"></div>
   </div>
 
