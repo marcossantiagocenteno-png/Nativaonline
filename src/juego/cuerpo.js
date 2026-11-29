@@ -23,9 +23,6 @@ const NV=window.NV;
 
 /* La cámara mira desde un poco arriba: lo que está más cerca se ve más abajo. */
 const TILT=0.30, CT=Math.cos(TILT), ST=Math.sin(TILT);
-/* Muestras por celda. Más muestras = bordes que se encienden de a poco al
-   moverse en vez de saltar; el costo crece con el cuadrado. */
-const SSX=3, SSY=3;
 /* De menos a más tinta (regla 2 del diccionario), pero sólo letras de densidad: las barras y diagonales de la rampa
    de sprites.js rayan una superficie lisa como la tela y la leen como ruido. */
 const RAMPA=' .,:;-=+*%#@';
@@ -38,9 +35,9 @@ const LUZ=(()=>{ const x=0.55,y=0.70,z=0.45,n=Math.hypot(x,y,z); return [x/n,y/n
 /* Proporciones por edad, en fracciones de la altura total. cab = alto de la
    cabeza; tronco = hombros a cadera; hombro y cadera = medio ancho. */
 const EDADES={
-  nino:       {nombre:'niño',        cab:0.190, cuello:0.020, tronco:0.300, hombro:0.100, cadera:0.080, alto:[0.8,1.1]},
-  adolescente:{nombre:'adolescente', cab:0.160, cuello:0.030, tronco:0.310, hombro:0.112, cadera:0.090, alto:[1.1,1.5]},
-  adulto:     {nombre:'adulto',      cab:0.145, cuello:0.030, tronco:0.320, hombro:0.120, cadera:0.098, alto:[1.2,1.6]}
+  nino:       {nombre:'niño',        cab:0.200, cuello:0.020, tronco:0.300, hombro:0.100, cadera:0.080, alto:[0.8,1.1]},
+  adolescente:{nombre:'adolescente', cab:0.172, cuello:0.030, tronco:0.310, hombro:0.112, cadera:0.090, alto:[1.1,1.5]},
+  adulto:     {nombre:'adulto',      cab:0.155, cuello:0.030, tronco:0.320, hombro:0.120, cadera:0.098, alto:[1.2,1.6]}
 };
 const COMPLEXIONES={delgada:0.88, media:1.00, fuerte:1.14};
 const PEINADOS=['corto','largo','coleta','trenza'];
@@ -95,11 +92,12 @@ const PRENDAS={
 
 let LISTA=[], NL=0, K=1, CF=1, SF=0;   // por cuadro: volúmenes, escala (m), giro de la cámara
 const pool=[];
-function nuevoVol(){ return {cx:0,cy:0,cz:0,qxx:0,qyy:0,qzz:0,qxy:0,qxz:0,qyz:0,rm:0,r:0,g:0,b:0,sesgo:0,c2:null,lo:-9,hi:9,ray:0,amp:0}; }
+function nuevoVol(){ return {cx:0,cy:0,cz:0,qxx:0,qyy:0,qzz:0,qxy:0,qxz:0,qyz:0,rm:0,r:0,g:0,b:0,sesgo:0,c2:null,lo:-9,hi:9,ray:0,amp:0,fase:0,spec:0,dureza:20}; }
 /* opciones de un volumen: c2 = segundo color, que se usa por debajo de lo (o por encima de hi), medidos en fracción
    de su alto; ray/amp = rayas finas (mechones, hilos) que se mueven con el volumen */
 function opciones(v,o,ryK){
-  if(!o){ v.c2=null; v.ray=0; v.amp=0; return; }
+  if(!o){ v.c2=null; v.ray=0; v.amp=0; v.fase=0; v.spec=0; return; }
+  v.fase=o.fase||0; v.spec=o.spec||0; v.dureza=o.dureza||20;
   v.c2=o.c2||null; v.lo=o.lo==null?-9:o.lo*ryK/v.rm; v.hi=o.hi==null?9:o.hi*ryK/v.rm; v.ray=o.ray||0; v.amp=o.amp||0;
 }
 
@@ -144,7 +142,7 @@ const rotZ=(x,z,psi)=>-x*Math.sin(psi)+z*Math.cos(psi);
 
 /* Arma los volúmenes del cuerpo c en la pose pedida.
    m: {t (s), mov (0 reposo … 1 andando), ciclo (zancadas enteras), sem (fase propia)} */
-const RIBETE=[200,168,116], SANDALIA=[92,62,40], SANDALIA2=[128,92,58], LABIO=[150,84,70], CEJA_K=0.9;
+const ESCLERA=[226,214,200], BLANCO=[255,252,246], RIBETE=[200,168,116], SANDALIA=[92,62,40], SANDALIA2=[128,92,58], LABIO=[150,84,70], CEJA_K=0.9;
 function armar(c,m){
   NL=0;
   const A=EDADES[c.edad], cm=COMPLEXIONES[c.complexion], mujer=c.sexo==='mujer';
@@ -157,7 +155,9 @@ function armar(c,m){
   const tunC=PRENDAS[c.puesto.torso]?PRENDAS[c.puesto.torso].color:TUNICA;
   const t=m.t, mov=m.mov, sem=m.sem, th=m.ciclo*Math.PI*2;
   const quieto=1-mov;
-  const rayasPelo={ray:520/K,amp:0.13};
+  const rayasPelo={ray:520/K,amp:0.13,spec:0.32,dureza:16};
+  const pliegues={ray:115/K,amp:0.10}, pliegues2={ray:150/K,amp:0.08,fase:1.3};
+  const pielSpec={spec:0.05,dureza:12};
 
   /* ── reposo con vida: respira, cambia el peso, mira a un lado, se mece ── */
   const resp=Math.sin(t*1.7+sem);
@@ -220,7 +220,7 @@ function armar(c,m){
   /* ── la túnica: pecho, hombros, cuello con ribete, cordón con nudo, faldón con pliegues y mangas ── */
   const zP=(mujer?0.050:0.056)*gr+0.010;
   tp(0,(yHip0+yHom0)/2+0.01,0,P);
-  E(P[0],P[1],P[2],sh*0.90+0.012,A.tronco*0.54,zP,giroT,tunC,0);
+  E(P[0],P[1],P[2],sh*0.90+0.012,A.tronco*0.54,zP,giroT,tunC,0,pliegues);
   tp(0,yHom0-0.012,0,P);
   E(P[0],P[1],P[2],sh*0.98,0.030,zP*0.90,giroT,tunC,0);                         // hombros
   /* escote en V con ribete, adelante, y cuello alto atrás */
@@ -239,7 +239,7 @@ function armar(c,m){
     const bx=P[0]+(lag*0.022+meceX*0.006*quieto)*cola*cola, bz=P[2]+(meceZ*0.012*quieto-mov*0.012*Math.abs(sn))*cola*cola;
     const ult=++k4===vuelos.length;
     E(bx,P[1],bz,hp*anchoK+0.016,0.062+cola*0.012,(mujer?0.058:0.052)*anchoK*gr+0.016,hipPsi,tunC,cola*0.001,
-      ult?{c2:RIBETE,lo:-0.62}:null);                                            // el borde de abajo lleva ribete
+      ult?{c2:RIBETE,lo:-0.62,ray:pliegues.ray,amp:pliegues.amp}:pliegues2);                                            // el borde de abajo lleva ribete
   }
   /* pliegues: cinco por delante y cinco por detrás, de la cintura al borde */
   for(const cara of [1,-1]) for(const f of [-0.8,-0.4,0,0.4,0.8]){
@@ -261,7 +261,7 @@ function armar(c,m){
     E(P[0],P[1],P[2],0.044*gr,0.044,0.044,0,tunC,0.002);                          // hombro
     const ex=P[0]+lado*Math.sin(abre)*brazoA, ey=P[1]-Math.cos(b)*Math.cos(abre)*brazoA, ez=P[2]+Math.sin(b)*Math.cos(abre)*brazoA;
     const f=b+codo, wx=ex+lado*Math.sin(abre)*0.5*brazoB, wy=ey-Math.cos(f)*brazoB, wz=ez+Math.sin(f)*brazoB;
-    S(P[0],P[1],P[2],ex,ey,ez,0.040*gr+0.008,tunC,0.002,0.45);                      // manga
+    S(P[0],P[1],P[2],ex,ey,ez,0.040*gr+0.008,tunC,0.002,0.45,pliegues2);                      // manga
     const px=P[0]+(ex-P[0])*0.86, py=P[1]+(ey-P[1])*0.86, pz=P[2]+(ez-P[2])*0.86;
     S(px,py,pz,ex,ey,ez,0.040*gr+0.011,RIBETE,0.003,0.2);                           // puño
     const mx=ex+(wx-ex)*0.45, my=ey+(wy-ey)*0.45, mz=ez+(wz-ez)*0.45;
@@ -283,19 +283,30 @@ function armar(c,m){
   tp(0,yCab0,0,Q2);
   const hx=Q2[0], hy=Q2[1], hz=Q2[2], psi=giroT+giroC;
   const rx=A.cab*0.50, ry=A.cab*0.57, rz=A.cab*0.52;
-  E(hx,hy+ry*0.10,hz,rx,ry*0.92,rz,psi,pielC,0);                                  // cráneo
+  E(hx,hy+ry*0.10,hz,rx,ry*0.92,rz,psi,pielC,0,pielSpec);                                  // cráneo
   const hpt=(dx,dy,dz,o)=>{ o[0]=hx+rotX(dx,dz,psi); o[1]=hy+dy; o[2]=hz+rotZ(dx,dz,psi); };
-  hpt(0,-ry*0.36,rz*0.10,P); E(P[0],P[1],P[2],rx*0.80,ry*0.62,rz*0.82,psi,pielC,0);   // mandíbula y mentón
+  hpt(0,-ry*0.36,rz*0.10,P); E(P[0],P[1],P[2],rx*0.80,ry*0.62,rz*0.82,psi,pielC,0,pielSpec);   // mandíbula y mentón
   const surf=(dx,dy)=>rz*Math.sqrt(Math.max(0.0,1-(dx*dx)/(rx*rx)-(dy*dy)/(ry*ry)));
   for(const lado of [1,-1]){
     hpt(lado*rx*0.98,-ry*0.05,-rz*0.05,P); E(P[0],P[1],P[2],0.011,0.026,0.015,psi,pielC,0.001);          // oreja
     hpt(lado*rx*0.46,ry*0.04,surf(rx*0.46,ry*0.04)*0.99,P);
-    E(P[0],P[1],P[2],rx*0.19,ry*0.075,rz*0.10,psi+lado*0.10,OJO,0.006);                                    // ojo rasgado
-    hpt(lado*rx*0.46,ry*0.26,surf(rx*0.46,ry*0.26)*0.99,P);
-    E(P[0],P[1],P[2],rx*0.25,ry*0.040,rz*0.07,psi+lado*0.16,peloC,0.006);                                  // ceja
+    E(P[0],P[1],P[2],rx*0.20,ry*0.080,rz*0.10,psi+lado*0.10,ESCLERA,0.004);                                // esclera
+    hpt(lado*rx*0.46,ry*0.04,surf(rx*0.46,ry*0.04)*1.00,P);
+    E(P[0],P[1],P[2],rx*0.095,ry*0.078,rz*0.10,psi+lado*0.10,OJO,0.009);                                  // iris
+    hpt(lado*rx*0.49,ry*0.065,surf(rx*0.49,ry*0.065)*1.01,P);
+    E(P[0],P[1],P[2],rx*0.028,ry*0.022,rz*0.03,psi,BLANCO,0.013);                                           // brillo
+    hpt(lado*rx*0.46,ry*0.115,surf(rx*0.46,ry*0.115)*1.00,P);
+    E(P[0],P[1],P[2],rx*0.23,ry*0.020,rz*0.07,psi+lado*0.12,mezcla(pielC,OJO,0.55),0.011);                // párpado y pestañas
+    hpt(lado*rx*0.50,-ry*0.20,surf(rx*0.50,-ry*0.20)*0.98,P);
+    E(P[0],P[1],P[2],rx*0.20,ry*0.12,rz*0.07,psi,mezcla(pielC,[190,84,64],0.26),0.003);                    // mejilla
+    hpt(lado*rx*0.46,ry*0.27,surf(rx*0.46,ry*0.27)*0.99,P);
+    E(P[0],P[1],P[2],rx*0.25,ry*0.042,rz*0.07,psi+lado*0.16,peloC,0.006);                                  // ceja
+    hpt(lado*rx*0.075,-ry*0.285,surf(rx*0.075,-ry*0.285)*1.03,P);
+    E(P[0],P[1],P[2],rx*0.034,ry*0.026,rz*0.04,psi,mezcla(pielC,OJO,0.5),0.008);                           // ventana de la nariz
   }
-  hpt(0,-ry*0.18,surf(0,-ry*0.18)*1.02,P); E(P[0],P[1],P[2],rx*0.12,ry*0.15,rz*0.14,psi,pielClara,0.005);   // nariz
-  hpt(0,-ry*0.47,surf(0,-ry*0.47)*0.98,P); E(P[0],P[1],P[2],rx*0.20,ry*0.045,rz*0.09,psi,LABIO,0.005);     // boca
+  hpt(0,-ry*0.18,surf(0,-ry*0.18)*1.02,P); E(P[0],P[1],P[2],rx*0.12,ry*0.15,rz*0.14,psi,pielClara,0.005,pielSpec);   // nariz
+  hpt(0,-ry*0.455,surf(0,-ry*0.455)*0.99,P); E(P[0],P[1],P[2],rx*0.19,ry*0.022,rz*0.08,psi,mezcla(LABIO,OJO,0.25),0.006);  // labio de arriba
+  hpt(0,-ry*0.515,surf(0,-ry*0.515)*0.98,P); E(P[0],P[1],P[2],rx*0.16,ry*0.030,rz*0.08,psi,LABIO,0.006,{spec:0.18,dureza:10}); // labio de abajo
   /* el pelo: liso, entre negro y castaño muy oscuro; tapa la coronilla y deja la cara libre */
   const ancla=(dy,dz,o)=>hpt(0,dy,dz,o);
   hpt(0,ry*0.30,-rz*0.22,P);
@@ -334,22 +345,26 @@ function armar(c,m){
 
 /* ───────── de volúmenes a celdas ───────── */
 
-const B={W:0,H:0,zb:null,cb:null,cuadro:null,g:null,col:null,borde:null,tam:''};
+const B={W:0,H:0,zb:null,cb:null,g:null,col:null,borde:null,tam:''};
+/* La luz: una llave cálida del este y de arriba, un ambiente frío que viene del cielo y un contraluz que recorta la
+   silueta. Los colores del cuerpo se miden contra eso, no contra un gris plano. */
+const CALIDA=[1.00,0.95,0.84], FRIA=[0.80,0.89,1.00];
+const MEDIO=(()=>{ const x=LUZ[0],y=LUZ[1],z=LUZ[2]+1,n=Math.hypot(x,y,z); return [x/n,y/n,z/n]; })();
 
 /* El cuerpo c visto en la pose m, a CPM columnas y HPM filas por metro.
    Devuelve {cols,filas,cc,filaPie,g,col,borde}: cc es la columna del centro y
-   filaPie la fila de los pies, para que el que dibuja los ponga donde toca. */
+   filaPie la fila de los pies, para que el que dibuja los ponga donde toca.
+   Cuanto más cerca (más filas), más muestras por celda y más sombras de contacto. */
 function celdas(c,m,CPM,HPM,ang){
   K=c.alto; CF=Math.cos(ang); SF=Math.sin(ang);
   armar(c,m);
-  /* el cuadro: media anchura 0,34 alturas (brazos y pelo en movimiento) y un
-     poco de aire arriba y abajo */
   const medio=Math.max(2,Math.ceil(0.34*K*CPM)), cols=medio*2+1, cc=medio;
   const arriba=Math.max(4,Math.ceil(1.12*K*HPM)+1), abajo=2, filas=arriba+abajo;
-  const tam=cols+'x'+filas;
+  const SS=filas>=30?4:3, SSX=SS, SSY=SS;
+  const tam=cols+'x'+filas+'x'+SS;
   if(B.tam!==tam){
     B.tam=tam; B.W=cols; B.H=filas;
-    B.zb=new Float32Array(cols*SSX*filas*SSY); B.cb=new Uint8ClampedArray(cols*SSX*filas*SSY*3);
+    B.zb=new Float32Array(cols*SSX*filas*SSY); B.cb=new Float32Array(cols*SSX*filas*SSY*3);
     B.g=new Uint16Array(cols*filas); B.col=new Int32Array(cols*filas); B.borde=new Uint8Array(cols*filas);
   }
   const zb=B.zb, cb=B.cb, SW=cols*SSX, SH=filas*SSY;
@@ -371,12 +386,44 @@ function celdas(c,m,CPM,HPM,ang){
         if(z<=zb[idx]) continue;
         zb[idx]=z;
         const nx=v.qxx*dx+v.qxy*dy+v.qxz*w, ny=v.qxy*dx+v.qyy*dy+v.qyz*w, nz=v.qxz*dx+v.qyz*dy+v.qzz*w;
-        const lam=(nx*LUZ[0]+ny*LUZ[1]+nz*LUZ[2])/(Math.hypot(nx,ny,nz)||1);
-        let sh=0.54+0.60*(lam>0?lam:0), o=idx*3, R=v.r, G=v.g, Bq=v.b;
+        const il=1/(Math.hypot(nx,ny,nz)||1), ux=nx*il, uy=ny*il, uz=nz*il;
+        const lam=ux*LUZ[0]+uy*LUZ[1]+uz*LUZ[2], dif=lam>0?lam:0;
+        const cielo=0.5+0.5*uy;                                              // lo que mira hacia arriba recibe más cielo
+        const borde=Math.pow(1-(uz>0?uz:0),3)*Math.max(0,ux*0.80+uy*0.55);  // contraluz: sólo en el filo que mira a la luz
+        let R=v.r, G=v.g, Bq=v.b;
         if(v.c2){ const q=dy/v.rm; if(q<v.lo||q>v.hi){ R=v.c2[0]; G=v.c2[1]; Bq=v.c2[2]; } }
-        if(v.amp) sh*=1+v.amp*Math.sin(dx*v.ray);
-        cb[o]=R*sh; cb[o+1]=G*sh; cb[o+2]=Bq*sh;
+        let amb=0.52+0.22*cielo, key=0.66;
+        if(v.amp){ const f=1+v.amp*Math.sin(dx*v.ray+v.fase); amb*=f; key*=f; }
+        let brillo=0;
+        if(v.spec){ const hh=ux*MEDIO[0]+uy*MEDIO[1]+uz*MEDIO[2]; if(hh>0) brillo=v.spec*Math.pow(hh,v.dureza)*255; }
+        const o=idx*3;
+        cb[o]=R*(amb*FRIA[0]+key*dif*CALIDA[0])+borde*34+brillo;
+        cb[o+1]=G*(amb*FRIA[1]+key*dif*CALIDA[1])+borde*40+brillo;
+        cb[o+2]=Bq*(amb*FRIA[2]+key*dif*CALIDA[2])+borde*52+brillo;
       }
+    }
+  }
+  /* sombras de contacto: una muestra se oscurece si, cerca de ella, hay algo más adelante (bajo el mentón, el flequillo,
+     el brazo contra el torso, los pliegues). Sólo de cerca, donde se ven. */
+  if(filas>=18){
+    const r1=Math.max(1,Math.round(0.011*K*CPM*SSX)), r2=Math.max(r1+1,Math.round(0.030*K*CPM*SSX));
+    const umb=0.004*K, tope=0.060*K;
+    for(let vv=0;vv<SH;vv++) for(let uu=0;uu<SW;uu++){
+      const idx=vv*SW+uu, z=zb[idx];
+      if(z<-1e8) continue;
+      let oc=0;
+      for(let k=0;k<2;k++){
+        const r=k?r2:r1, pe=k?0.35:0.65;
+        for(let d=0;d<8;d++){
+          const du=(d===0||d===4||d===5)?r:(d===1||d===6||d===7)?-r:0, dv=(d===2||d===4||d===6)?r:(d===3||d===5||d===7)?-r:0;
+          const U=uu+du, V=vv+dv;
+          if(U<0||V<0||U>=SW||V>=SH) continue;
+          const zn=zb[V*SW+U]-z;
+          if(zn>umb) oc+=pe*(zn>tope?1:zn/tope);
+        }
+      }
+      const f=1-Math.min(0.40,oc*0.045), o=idx*3;
+      cb[o]*=f; cb[o+1]*=f; cb[o+2]*=f;
     }
   }
   /* cada celda: lo que cubren sus muestras y el color de las que tocó */
@@ -384,7 +431,7 @@ function celdas(c,m,CPM,HPM,ang){
   for(let r=0;r<filas;r++) for(let q=0;q<cols;q++){
     let n=0, sr=0, sg=0, sb=0;
     for(let b=0;b<SSY;b++){
-      const base=((r*SSY+b)*SW+q*SSX)*1;
+      const base=((r*SSY+b)*SW+q*SSX);
       for(let a=0;a<SSX;a++){
         const idx=base+a;
         if(zb[idx]>-1e8){ n++; sr+=cb[idx*3]; sg+=cb[idx*3+1]; sb+=cb[idx*3+2]; }
@@ -392,9 +439,8 @@ function celdas(c,m,CPM,HPM,ang){
     }
     const i=r*cols+q, cov=n/tot;
     if(cov*255<58){ g[i]=0; col[i]=0; continue; }
-    /* igual que sprites.js: el color es el de lo que se tocó, atenuado por la
-       cobertura; el glifo lo elige el brillo */
-    const fa=0.80+0.20*cov, R=sr/n*fa, G=sg/n*fa, Bl=sb/n*fa;
+    /* igual que sprites.js: el color es el de lo que se tocó, atenuado por la cobertura; el glifo lo elige el brillo */
+    const fa=0.80+0.20*cov, R=Math.min(255,sr/n*fa), G=Math.min(255,sg/n*fa), Bl=Math.min(255,sb/n*fa);
     const lum=(R*0.3+G*0.59+Bl*0.11)/255;
     const tt=Math.pow(lum*(0.45+0.55*cov),0.78);
     g[i]=RAMPA.charCodeAt(Math.min(nR,(tt*RAMPA.length)|0))||32;
