@@ -38,7 +38,7 @@ const LUZ=(()=>{ const x=0.55,y=0.70,z=0.45,n=Math.hypot(x,y,z); return [x/n,y/n
    cabeza; tronco = hombros a cadera; hombro y cadera = medio ancho. */
 const EDADES={
   nino:       {nombre:'niño',        cab:0.200, cuello:0.020, tronco:0.300, hombro:0.100, cadera:0.080, alto:[0.8,1.1]},
-  adolescente:{nombre:'adolescente', cab:0.172, cuello:0.030, tronco:0.310, hombro:0.112, cadera:0.090, alto:[1.1,1.5]},
+  adolescente:{nombre:'adolescente', cab:0.198, cuello:0.030, tronco:0.300, hombro:0.138, cadera:0.106, alto:[1.1,1.5]},
   adulto:     {nombre:'adulto',      cab:0.155, cuello:0.030, tronco:0.320, hombro:0.120, cadera:0.098, alto:[1.2,1.6]}
 };
 const COMPLEXIONES={delgada:0.88, media:1.00, fuerte:1.14};
@@ -47,7 +47,7 @@ const SEXOS=['mujer','hombre'];
 
 /* El tono de piel va de cobre claro a cobre oscuro; el pelo, de negro a
    castaño muy oscuro. Siempre dentro de lo propio de las nativas. */
-const PIEL_A=[176,108,66], PIEL_B=[128,76,48];
+const PIEL_A=[204,140,88], PIEL_B=[150,96,58];
 const PELO_A=[74,58,52],   PELO_B=[108,80,60];
 const TUNICA=[190,184,162], CORDON=[150,120,84], OJO=[26,19,17];
 const mezcla=(A,B,t)=>[A[0]+(B[0]-A[0])*t, A[1]+(B[1]-A[1])*t, A[2]+(B[2]-A[2])*t];
@@ -353,7 +353,7 @@ const KC=0.82;
 const B={W:0,H:0,zb:null,cb:null,ib:null,nb:null,cL:null,cN:null,cI:null,cC:null,g:null,col:null,borde:null,tam:''};
 /* La luz: una llave cálida del este y de arriba, un ambiente frío que viene del cielo y un contraluz que recorta la
    silueta. Los colores del cuerpo se miden contra eso, no contra un gris plano. */
-const CALIDA=[1.00,0.95,0.84], FRIA=[0.80,0.89,1.00];
+const CALIDA=[1.06,0.95,0.78], FRIA=[0.70,0.88,1.06];
 const MEDIO=(()=>{ const x=LUZ[0],y=LUZ[1],z=LUZ[2]+1,n=Math.hypot(x,y,z); return [x/n,y/n,z/n]; })();
 
 /* El cuerpo c visto en la pose m, a CPM columnas y HPM filas por metro.
@@ -572,7 +572,7 @@ NV.dibujarCuerpo=function(p,andando,P,bc,br,luz){
 
 /* ¿Los personajes sin arte reciben un cuerpo? Sólo con ?muneco en la dirección,
    mientras Marcos lo mira; sin eso el juego sale como siempre. */
-let escala=3.2;
+let escala=3.8;
 try{ const m=/[?&]escala=([0-9.]+)/.exec(location.search||''); if(m) escala=Math.min(4,Math.max(1,+m[1])); }catch(err){ /* sin navegador */ }
 let activo=false;
 /* En el navegador está encendido (rama personajes-motor, para que Marcos lo pruebe); ?sinmuneco lo apaga. En Node (pruebas)
