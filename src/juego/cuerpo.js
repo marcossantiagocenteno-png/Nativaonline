@@ -532,7 +532,8 @@ NV.dibujarCuerpo=function(p,andando,P,bc,br,luz){
   const rec=(p.andado||0)-1+(P?P.tp:0);
   const ciclo=rec/(p.zancada||5.1);
   const CPM=NV.CPM(), HPM=NV.HPM();
-  const cel=celdas(p.cuerpo,{t:ahora,mov:e.mov,ciclo:ciclo,sem:e.sem},CPM,HPM,e.ang);
+  const ES=escala;     // el cuerpo se dibuja ES veces más grande que el mundo: con 11 filas no cabe el detalle
+  const cel=celdas(p.cuerpo,{t:ahora,mov:e.mov,ciclo:ciclo,sem:e.sem},CPM*ES,HPM*ES,e.ang);
   const c0=bc-cel.cc, r0=br-cel.filaPie, L=luz;
   for(let r=0;r<cel.filas;r++) for(let c=0;c<cel.cols;c++){
     const i=r*cel.cols+c, g=cel.g[i];
@@ -549,12 +550,15 @@ NV.dibujarCuerpo=function(p,andando,P,bc,br,luz){
 
 /* ¿Los personajes sin arte reciben un cuerpo? Sólo con ?muneco en la dirección,
    mientras Marcos lo mira; sin eso el juego sale como siempre. */
+let escala=2;
+try{ const m=/[?&]escala=([0-9.]+)/.exec(location.search||''); if(m) escala=Math.min(4,Math.max(1,+m[1])); }catch(err){ /* sin navegador */ }
 let activo=false;
 try{ activo=/[?&]muneco(=|&|$)/.test(location.search||''); }catch(err){ /* sin navegador (pruebas en Node) */ }
 
 NV.cuerpo={
   nuevo:nuevo, deNombre:deNombre, celdas:celdas, EDADES:EDADES, COMPLEXIONES:COMPLEXIONES,
   PEINADOS:PEINADOS, SEXOS:SEXOS, PRENDAS:PRENDAS, ANGULOS:ANGULOS, DIRECCIONES:DIRECCIONES,
+  escala:()=>escala, ponerEscala:v=>{ escala=Math.min(4,Math.max(1,+v||1)); },
   activo:()=>activo, activar:v=>{ activo=v!==false; },
   /* altura posible, en metros, según edad (propuesta del documento; ajustable) */
   rangoAltura:edad=>EDADES[edad]?EDADES[edad].alto.slice():null,

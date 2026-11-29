@@ -126,7 +126,7 @@ NV.dibujarPersonaje=function(p,haze,t,ctx){
     puesta=NV.dibujarArte(p.arte,(andando?'walk_':'idle_')+dir,fase,bc,br,p.alto,haze,luz);
   }
   if(p.nombre){
-    const cn=bc-Math.floor(p.nombre.length/2), rn=br-Math.round(p.alto*HPM)-2;
+    const cn=bc-Math.floor(p.nombre.length/2), rn=br-Math.round(p.alto*HPM*(puesta&&p.cuerpo&&NV.cuerpo?NV.cuerpo.escala():1))-2;
     ctx.capa(3);
     for(let i=0;i<p.nombre.length;i++) ctx.put(cn+i,rn,p.nombre.charCodeAt(i),p.color);
   }
