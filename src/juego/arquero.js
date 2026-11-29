@@ -11,7 +11,7 @@
   const DIR={norte:'back',sur:'front',este:'right',oeste:'left'};
   const FILAS=46;                        // alto con que cuenta el nombre, en filas
 
-  function pack(){ return NV.PACKS&&NV.PACKS.arquero; }
+  function pack(n){ return NV.PACKS&&NV.PACKS[n||'arquero']; }
   function hex(s,i){ return parseInt(s.substr(i*2,2),16); }
 
   /* el cuadro que toca: andando, por distancia recorrida (los pies no patinan); quieto, por reloj */
@@ -25,10 +25,20 @@
     return {A:A,i:Math.floor(ahora*A.fps+e.fase)%A.n};
   }
 
+  /* Un personaje es una PILA de packs: p.pack (el cuerpo, 'arquero' si no dice) y p.capas (ropa, armas, pelo…), cada uno con
+     su nombre en NV.PACKS y en el mismo formato y rejilla. Se dibujan en orden; una celda de arriba tapa la de abajo. */
   NV.dibujarPack=function(p,andando,P,bc,br,luz){
-    const pk=pack(); if(!pk||!NV.put||!NV.fondoArte||!NV.packc) return false;
+    if(!NV.put||!NV.fondoArte||!NV.packc) return false;
+    const pila=[p.pack||'arquero'].concat(p.capas||[]).map(pack).filter(Boolean);
+    if(!pila.length) return false;
     let e=ESTADO.get(p); if(!e){ e={fase:Math.floor(Math.random()*8)}; ESTADO.set(p,e); }
-    const ahora=Date.now()/1000, q=cuadro(pk,p,andando,P,e,ahora);
+    const ahora=Date.now()/1000;
+    for(const pk of pila) pintar(pk,p,andando,P,bc,br,luz,e,ahora);
+    p._filas=FILAS;
+    return true;
+  };
+  function pintar(pk,p,andando,P,bc,br,luz,e,ahora){
+    const q=cuadro(pk,p,andando,P,e,ahora);
     const ch=q.A.chars[q.i], co=q.A.color[q.i], pal=pk.paleta, L=luz;
     const kr=L.r/1.34, kg=L.g/1.34, kb=L.b/1.34, c0=bc-pk.ancla[0], r0=br-pk.ancla[1];
     for(let r=0;r<pk.rows;r++){
@@ -40,9 +50,7 @@
         if(g!==32) NV.put(c0+c,r0+r,g,NV.packc(Math.min(255,rgb[0]*1.6+34)*kr,Math.min(255,rgb[1]*1.6+34)*kg,Math.min(255,rgb[2]*1.6+34)*kb));
       }
     }
-    p._filas=FILAS;
-    return true;
-  };
+  }
   NV.arquero={activo:()=>activo, activar:v=>{ activo=v!==false; },
               usa:p=>activo&&!p.arte&&!!pack()};
 })(window.NV);

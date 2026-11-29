@@ -2142,3 +2142,4 @@ muy juntos. **Relleno**: la letra del brillo, con variedad entre vecinas de la r
 medio (`KC`). El azar que queda es el hash estable por celda (no parpadea).
 
 - **Vuelve el arquero por defecto (29/11).** El cuerpo por código no convenció ("no se entiende, no se ve"): el jugador vuelve a ser el arquero de Marcos, tal cual. `?motor=cuerpo` usa el cuerpo por código. Pendiente: saber con qué herramienta se hizo el arquero, para igualarla con un motor.
+- **Packs en pila (29/11).** Marcos hace sus personajes con un generador de IA que entrega packs `ascii-sprite-v1` (ver ENGINE_SPEC). Cada personaje es una pila: `p.pack` (cuerpo, por defecto `arquero`) más `p.capas` (ropa, armas, pelo…), todos en la misma rejilla de 78×50 y con las mismas animaciones; se dibujan en orden y la celda de arriba tapa la de abajo. Alta de un pack nuevo: `python3 taller/pack2glifos.py pack.json nombre src/arte/nombre.js` y su línea en `src/modulos.js` (después de `arte/arquero`).
